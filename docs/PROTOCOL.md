@@ -205,3 +205,9 @@ The actual restore build now rejects any unexplained difference in ID17, not jus
 ### Pump Auto LCD checkpoint (2026-11-29, firmware 2.15)
 
 Both 72-ID captures verified: record hashes, all 288 TX/RX frames, identical identity and lengths. Selecting heating pump Auto changed only ID44 payload offset 10 (00 -> 05) in the monitored settings; remaining payload changes were clock/timestamp bytes in IDs 2, 3, 36, 38. Operator reports L1 valve close selected, L2 valve regulate selected, and summer outdoor threshold 19 °C. ID12[22]=01, ID14[18]=00 and ID44[8]=13 hex (19) are correlations only, not independently established mappings. Next change threshold alone 19 -> 25 °C and capture, then change L1 valve behavior alone from close to regulate and capture. No serial write or persistence verification for pump mode yet.
+
+### Pump summer stop LCD mapping
+
+The next two 72-ID captures verified without checksum or length errors. Changing the outdoor threshold 19 -> 25 °C changed only ID44[8] among restore blocks (13 -> 19 hex). Selecting L1 regulate instead of close changed only ID12[22] (01 -> 00). Other changes were clock and live data in IDs 2, 3, 15, 23, 36, 38. The old provisional registry key valve_center_close is replaced by pump_summer_threshold (°C); l1_summer_valve_close is a separate enum (0 regulate, 1 close). ID14[18] is still a hypothesis, not a mapped field.
+
+Exact experimental CLI probes now cover r1_config 0 -> 5, pump_summer_threshold 19 -> 25, and l1_summer_valve_close 1 -> 0. Return the isolated spare to the observed baseline on LCD (L1 close, threshold 19, R2 unused, R1 unused; leave L2 regulate) before these tests. Run each separately in that order, using the existing bench_probe CLI, stop on any unexpected readback, verify LCD and power-cycle persistence. Metadata/reporting is updated; restore allowlists are unchanged pending serial evidence. No private captures committed.
