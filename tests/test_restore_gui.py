@@ -45,3 +45,50 @@ class RestoreGuiTests(unittest.TestCase):
         self.assertFalse(d.technical.isEnabled())
         self.assertEqual(d.technical_text, "")
         self.assertEqual(d.fields, [])
+
+
+    def test_finished_during_compatibility_confirmation(self):
+        from unittest.mock import Mock
+        d = self.dialog
+        d.source = {"source": True}
+        steps = [(65, {}, {})]
+        for accepted in (False, True):
+            with self.subTest(accepted=accepted):
+                d.worker = Mock()
+                d.approved_steps = None
+                d.refresh_actions()
+                def confirm(_):
+                    # Simulate finished being dispatched by the nested modal loop.
+                    d.worker_done()
+                    self.assertIsNone(d.worker)
+                    self.assertFalse(d.apply_button.isEnabled())
+                    self.assertFalse(d.source_button.isEnabled())
+                    self.assertFalse(d.choose.isEnabled())
+                    d.firmware_approved = accepted
+                    return accepted
+                with patch.object(d, 'open_target', side_effect=confirm), \
+                     patch('ouman_eh203.restore_gui.preview', return_value={'status':'preview_only','steps':[65]}), \
+                     patch('ouman_eh203.restore_gui.plan', return_value=steps) as plan:
+                    d.capture_done({"target": True}, "unused.json")
+                    self.assertEqual(plan.called, accepted)
+                    if accepted:
+                        self.assertTrue(plan.call_args.kwargs['allow_firmware_mismatch'])
+                self.assertEqual(d.apply_button.isEnabled(), accepted)
+                self.assertTrue(d.source_button.isEnabled())
+                self.assertTrue(d.choose.isEnabled())
+                self.assertEqual(d.approved_steps, steps if accepted else None)
+
+    def test_finish_after_capture_and_blocked_preview(self):
+        from unittest.mock import Mock
+        d = self.dialog
+        d.source = {"source": True}
+        for status in ('blocked', 'preview_only'):
+            with self.subTest(status=status):
+                d.worker = Mock()
+                with patch.object(d, 'open_target', return_value=True), \
+                     patch('ouman_eh203.restore_gui.preview', return_value={'status':status,'steps':[65]}), \
+                     patch('ouman_eh203.restore_gui.plan', return_value=[(65, {}, {})]):
+                    d.capture_done({"target": True}, "unused.json")
+                    self.assertFalse(d.apply_button.isEnabled())
+                d.worker_done()
+                self.assertEqual(d.apply_button.isEnabled(), status == 'preview_only')
