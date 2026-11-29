@@ -18,8 +18,8 @@ class BenchWire(SimulatedSerial):
         self.write_fault = None
 
     def apply(self, pid, data):
-        allowed = {12: {3, 4, 5, 7, 14, 26, 27}, 13: {1, 2},
-                   14: {3, 4, 5, 9, 23}, 16: {1, 2, 6}}
+        allowed = {12: {3, 4, 5, 7, 14, 22, 26, 27}, 13: {1, 2},
+                   14: {3, 4, 5, 9, 23}, 16: {1, 2, 6}, 44: {8, 10}}
         old = self.blocks[pid]
         if len(data) != len(old) or not set(i for i, (a, b) in enumerate(zip(old, data))
                                            if a != b) <= allowed.get(pid, set()):
@@ -474,3 +474,37 @@ class BenchParameterTests(unittest.TestCase):
         source['records']['16']['data'] = b.hex()
         with self.assertRaisesRegex(ValueError, 'DHW parameter transition'):
             propose(source, 16, before)
+
+
+    def test_pump_probe_sequence_exact_bytes(self):
+        for index, (key, value, pid, offset) in enumerate((
+            ('r1_config', 5, 44, 10),
+            ('pump_summer_threshold', 25, 44, 8),
+            ('l1_summer_valve_close', 0, 12, 22),
+        )):
+            snapshot = acquire(self.sim, self.directory/f'pump-current-{index}.json', 0,
+                               quick=True, progress=lambda *_: None)
+            p = preview(snapshot, key, value)
+            before, after = dict(p.before), dict(p.after)
+            self.assertEqual({i for i in before if before[i] != after[i]}, {pid})
+            self.assertEqual(after[pid], before[pid][:offset]+bytes([value])+before[pid][offset+1:])
+            self.allowed_writes += 1
+            with patch('ouman_eh203.backup.time.sleep'):
+                self.assertTrue(_apply(self.sim, p, self.directory/f'pump-safety-{index}.json',
+                                      self.directory/f'pump-journal-{index}.json', settle=lambda: None))
+        self.sim.reboot()
+        self.assertEqual(self.sim.blocks[44][8:11], bytes([25,0,5]))
+        self.assertEqual(self.sim.blocks[12][22], 0)
+
+    def test_pump_probes_require_exact_dependencies(self):
+        with self.assertRaisesRegex(ValueError, 'Pump mode dependency'):
+            preview(self.snapshot, 'pump_summer_threshold', 25)
+        with self.assertRaisesRegex(ValueError, 'Outside exact'):
+            preview(self.snapshot, 'r1_config', 6)
+        b = bytearray(self.sim.blocks[44])
+        b[10] = 5
+        self.sim.blocks[44] = bytes(b)
+        with self.assertRaisesRegex(ValueError, 'Summer threshold'):
+            preview(self.capture(), 'l1_summer_valve_close', 0)
+        with self.assertRaises(ValueError):
+            draft_preview(self.snapshot, {'r1_config': 5})
