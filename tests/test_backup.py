@@ -72,7 +72,7 @@ class BackupTests(unittest.TestCase):
             self.assertTrue(verify_file(a))
             self.assertTrue(verify_file(b))
             self.assertEqual(len(a['records']), 256)
-            self.assertEqual(len(known_fields(a)['fields']), 83)
+            self.assertEqual(len(known_fields(a)['fields']), 87)
             self.assertEqual(known_fields(a)['fields']['l1_room_gain']['value'], '5.0')
             self.assertEqual(compare(a, b)['status'], 'exact_payload_match')
 
