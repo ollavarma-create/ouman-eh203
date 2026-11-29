@@ -111,7 +111,7 @@ class GuiTests(unittest.TestCase):
             source = Path(__file__).parent / 'fixtures/eh203_215/factory_reset_pass1.json'
             window.mode.setCurrentIndex(2)
             self.assertTrue(window.open_configuration_path(source))
-            self.assertEqual(window.offline.table.rowCount(),83)
+            self.assertEqual(window.offline.table.rowCount(),87)
             self.assertFalse(window.dirty())
             pid, before, after = proposal(window.snapshot_sim,'dhw_setpoint','61.1')
             window.snapshot_sim.blocks[pid] = after
