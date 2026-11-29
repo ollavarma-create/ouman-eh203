@@ -204,6 +204,37 @@ PARAMETERS['l1_summer_valve_close']['choices']={
 PARAMETERS['r1_config']['choices']={0:dict(fi='Ei käytössä',en='Unused'),
     5:dict(fi='Lämmityspumppu',en='Heating pump')}
 
+_add('l2_summer_valve_close','L2 venttiilin kesäpysäytystila','H2 valve during summer stop',
+     'L2 Vent. sääd. / kiinni',None,26,[0,1],None)
+PARAMETERS['l2_summer_valve_close'].update(access_level='service',
+    dependencies=dict(r1_config=5),
+    menu_path=PARAMETERS['l1_summer_valve_close']['menu_path'].copy(),
+    choices=PARAMETERS['l1_summer_valve_close']['choices'].copy())
+_add('r2_pump_type','Releen 2 pumpputyyppi','Relay 2 pump type','Pumppu',None,27,[0,2],None)
+PARAMETERS['r2_pump_type'].update(access_level='service',dependencies=dict(r2_config=3),
+    menu_path=dict(fi=['Huoltotila','Rele2 ohjausval','Pumppu'],
+                   en=['Mainten. mode','Relay2 control','Pump']),
+    choices={0:dict(fi='Varapumppu',en='Backup pump'),
+             1:dict(fi='LV pumppu',en='DHW pump'),
+             2:dict(fi='Vuorottelupumppu',en='Alternating pump')})
+for key,fi,en,lcd in (
+    ('r2_heater_threshold','Sähkövastuksen käynnistysraja','Electric heater start threshold','Sähköv. ON'),
+    ('r2_heater_hysteresis','Sähkövastuksen eroalue','Electric heater hysteresis','Eroalue')):
+    _add(key,fi,en,lcd,None,27)
+    PARAMETERS[key].update(access_level='service',dependencies=dict(r2_config=8),
+        menu_path=dict(fi=['Huoltotila','Rele2 ohjausval','Sähköv. ohjaus'],
+                       en=['Mainten. mode','Relay2 control','Electric heater']))
+PARAMETERS['r1_config']['choices'].update({
+    1:dict(fi='Aikaohjelma',en='Weekly time control'),
+    4:dict(fi='230 V moottoriohjaus',en='230 V motor control'),
+    6:dict(fi='Aika-/ulkolämpötilaohjaus',en='Time/outdoor control'),
+    7:dict(fi='Lämpötilaohjaus',en='Temperature control'),
+    8:dict(fi='Poltinohjaus',en='Burner control')})
+PARAMETERS['r2_config']['choices']={
+    0:dict(fi='Ei käytössä',en='Unused'),1:dict(fi='Aikaohjelma',en='Weekly time control'),
+    3:dict(fi='Pumppu',en='Pump'),4:dict(fi='230 V moottoriohjaus',en='230 V motor control'),
+    8:dict(fi='Sähkövastuksen ohjaus',en='Electric heater control')}
+
 def get_metadata(key):
     """Return a detached metadata record; unknown keys raise KeyError."""
     from copy import deepcopy
