@@ -5,7 +5,8 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research" / "scripts"))
-from backup import acquire, classify, compare, digest, known_fields, request, verify_file, read_exact
+from backup import acquire, classify, compare, digest, known_fields, request, verify_file, read_exact, FIELDS as RESEARCH_FIELDS
+from ouman_eh203.registry import FIELDS as CORE_FIELDS
 
 
 class FakeSerial:
@@ -63,6 +64,8 @@ class BackupTests(unittest.TestCase):
         self.assertEqual(classify(bytes.fromhex('0202040012fe6600'), 18)[0], 'invalid')
 
     def test_full_capture_export_and_comparison(self):
+        # The standalone research script must not drift from the application mapping.
+        self.assertEqual(RESEARCH_FIELDS, CORE_FIELDS)
         with tempfile.TemporaryDirectory() as d:
             a = acquire(FakeSerial(), Path(d) / 'a.json', 0)
             b = acquire(FakeSerial(), Path(d) / 'b.json', 0)
