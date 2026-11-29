@@ -110,6 +110,12 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
             if delay and pid != end:
                 time.sleep(delay)
     finally:
+        ident = output['records'].get('1', {})
+        if ident.get('status') == 'accepted':
+            try:
+                output['device']['actual_firmware'] = firmware_version(output)
+            except ValueError:
+                pass
         output['finished_at'] = utc()
         output['complete'] = (len(output['records']) == len(ids) and all(
             record['status'] in ('accepted', 'rejected') for record in output['records'].values()))
@@ -118,7 +124,28 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
     return output
 
 
+# Observed identical accepted-ID lengths on 2.15 and 2.16 full captures.
+READ_LENGTHS = {1: 31, 2: 7, 3: 7, 4: 31, 5: 31, 6: 31, 7: 31, 8: 31, 9: 31, 10: 31, 11: 31, 12: 31, 13: 31, 14: 31, 15: 31, 16: 31, 17: 31, 18: 2, 19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 2, 31: 2, 32: 2, 33: 2, 34: 2, 35: 6, 36: 13, 37: 6, 38: 13, 39: 6, 40: 1, 41: 2, 42: 2, 43: 2, 44: 31, 45: 2, 46: 29, 47: 31, 49: 1, 50: 1, 51: 1, 52: 1, 53: 2, 54: 2, 55: 1, 56: 2, 57: 2, 58: 4, 59: 4, 60: 13, 61: 13, 62: 31, 63: 13, 64: 13, 65: 31, 66: 31, 95: 31, 96: 1, 97: 1, 98: 182, 99: 182, 100: 31, 101: 31}
 
+
+def firmware_version(snapshot):
+    raw = bytes.fromhex(snapshot['records']['1']['data'])
+    if len(raw) < 9 or raw[4:7] != b'203':
+        raise ValueError('Not an EH-203 identity')
+    return f'{raw[8]//100}.{raw[8]%100:02d}'
+
+
+def verify_read_profile(snapshot):
+    """Read-only interpretation; does not authorize restore or simulation."""
+    verify_file(snapshot, structural_only=True)
+    firmware = firmware_version(snapshot)
+    if firmware not in ('2.15', '2.16'):
+        raise ValueError('Unknown read profile: ' + firmware)
+    lengths = {int(k): len(bytes.fromhex(v['data'])) for k,v in snapshot['records'].items()
+               if v['status']=='accepted'}
+    if lengths != READ_LENGTHS:
+        raise ValueError('Read profile ID/length mismatch; inspect raw capture')
+    return True
 
 
 def verify_file(obj, require_full=True, *, structural_only=False):
@@ -155,8 +182,11 @@ def verify_file(obj, require_full=True, *, structural_only=False):
     return True
 
 
-def known_fields(snapshot):
-    verify_file(snapshot)
+def known_fields(snapshot, *, read_only_profile=False):
+    if read_only_profile:
+        verify_read_profile(snapshot)
+    else:
+        verify_file(snapshot)
     out = {}
     for name, pid, offset, width, signed, factor, unit in FIELDS:
         r = snapshot['records'][str(pid)]
@@ -169,9 +199,9 @@ def known_fields(snapshot):
         val = Decimal(raw)*Decimal(factor)
         out[name] = {'value': str(val), 'raw': raw, 'unit': unit, 'id': pid,
                      'data_offset': offset, 'width': width, 'signed': signed,
-                     'confidence': 'lcd_confirmed', 'write_authorized': False}
+                     'confidence': 'layout_candidate' if firmware_version(snapshot) == '2.16' else 'lcd_confirmed', 'write_authorized': False}
     return {'schema': 'ouman.eh203.known-settings.v1', 'source_records_sha256': snapshot['records_sha256'],
-            'model': 'EH-203', 'firmware': '2.15', 'read_only': True, 'fields': out,
+            'model': 'EH-203', 'firmware': firmware_version(snapshot), 'read_only': True, 'fields': out,
             'note': 'Selective documented observations only; not a complete portable configuration.'}
 
 
@@ -250,13 +280,13 @@ def main(argv=None):
                 result = acquire(ser, args.output, args.delay, quick=args.quick)
             if not result['complete']:
                 raise ValueError('Incomplete acquisition; preserved partial evidence')
-            verify_file(result)
+            verify_read_profile(result)
             print('Complete capture verified:', args.output)
         elif args.action == 'verify':
-            verify_file(load(args.capture))
+            verify_read_profile(load(args.capture))
             print('Capture structurally verified; not yet a complete settings backup')
         elif args.action == 'export':
-            atomic_json(args.output, known_fields(load(args.capture)))
+            atomic_json(args.output, known_fields(load(args.capture), read_only_profile=True))
             print('Selective read-only settings export:', args.output)
         else:
             report = compare(load(args.first), load(args.second))

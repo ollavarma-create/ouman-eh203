@@ -4,7 +4,7 @@ from serial.tools.list_ports import comports
 from pathlib import PurePath, Path
 from .offline_gui import OfflinePage
 from threading import Event
-from .backup import acquire, verify_file, load
+from .backup import acquire, verify_read_profile, firmware_version, load
 from .monitoring import OperationManager
 from .dashboard import Dashboard
 from .curve_gui import CurvePage
@@ -80,7 +80,7 @@ class BackupWorker(QThread):
             if not result['complete']:
                 self.outcome.emit("partial", self.path)
                 return
-            verify_file(result)
+            verify_read_profile(result)
             self.outcome.emit("verified", self.path)
         except Exception as exc:
             self.outcome.emit("error", str(exc))
@@ -386,8 +386,10 @@ class Window(QMainWindow):
         self.bench_edit_button.setVisible(physical)
         self.bench_edit_button.setEnabled(physical and idle and ready)
         self.offline.restore_button.setEnabled((physical or selected) and idle and ready)
-        self.use_backup_button.setVisible(not selected and self.offline.snapshot is not None and self.offline.simulation is None)
-        self.use_backup_button.setEnabled(idle and self.offline.snapshot is not None and self.offline.simulation is None)
+        simulator_source = (self.offline.snapshot is not None and self.offline.simulation is None
+                            and firmware_version(self.offline.snapshot) == '2.15')
+        self.use_backup_button.setVisible(not selected and simulator_source)
+        self.use_backup_button.setEnabled(idle and simulator_source)
         self.offline.open_button.setEnabled(idle)
         self.save_scenario_button.setVisible(selected)
         self.save_scenario_button.setEnabled(selected and idle and self.snapshot is not None)

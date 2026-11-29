@@ -1,8 +1,9 @@
 """Read-only inspection of verified captures."""
-from .backup import load, known_fields, compare
+from .backup import load, known_fields, compare, firmware_version
 from .metadata import PARAMETERS
 from PySide6.QtWidgets import (QCheckBox,QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,
-    QLineEdit,QFileDialog,QTableWidget,QTableWidgetItem,QAbstractItemView,QTabWidget,QHeaderView)
+    QLineEdit,QFileDialog,QTableWidget,QTableWidgetItem,QAbstractItemView,QTabWidget,QHeaderView,
+    QDialog,QPlainTextEdit,QMessageBox)
 
 class OfflinePage(QWidget):
     def __init__(self, help_callback):
@@ -29,6 +30,8 @@ class OfflinePage(QWidget):
         self.help.clicked.connect(self.open_help)
         self.compare_button = QPushButton()
         self.compare_button.clicked.connect(self.choose_comparison)
+        self.report_button = QPushButton()
+        self.report_button.clicked.connect(self.open_settings_report)
         self.only_changes = QCheckBox()
         self.only_changes.setChecked(True)
         self.only_changes.toggled.connect(self.filter)
@@ -37,6 +40,7 @@ class OfflinePage(QWidget):
         for w in (self.open_button,self.compare_button,self.restore_button,self.search,self.help):
             bar.addWidget(w)
         layout.addLayout(bar)
+        layout.addWidget(self.report_button)
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -80,7 +84,7 @@ class OfflinePage(QWidget):
             snapshot = load(path)
             if snapshot.get("schema") == "ouman.eh203.scenario.v1":
                 raise ValueError(self.tr2("Simulaatiotiedosto; avaa simulaattoritilassa.","Simulation file; open in simulator mode."))
-            fields = known_fields(snapshot)["fields"]
+            fields = known_fields(snapshot, read_only_profile=True)["fields"]
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.populate()
             self.status.setText(self.tr2("Varmuuskopiota ei hyväksytty: ","Backup rejected: ")+str(exc))
@@ -163,6 +167,7 @@ class OfflinePage(QWidget):
         self.restore_button.setText(self.tr2('Palautussuunnitelma','Restore preview'))
         self.compare_button.setText(self.tr2("Vertaa varmuuskopioon","Compare backup"))
         self.only_changes.setText(self.tr2("Näytä vain muuttuneet asetukset","Show changed settings only"))
+        self.report_button.setText(self.tr2("Tulosta / Vie asetukset","Print / Export settings"))
         self.populate()
 
     def show_simulation(self, source, sim, path):
@@ -195,6 +200,7 @@ class OfflinePage(QWidget):
                 item.setToolTip(key+" | "+str(meta.get("documentation_status","")))
                 self.table.setItem(row,col,item)
         self.mark_editable()
+        self.report_button.setEnabled(self.snapshot is not None and self.simulation is None)
         records = self.snapshot["records"] if self.snapshot else {}
         self.raw.setColumnCount(4)
         self.raw.setHorizontalHeaderLabels(["ID",self.tr2("Tila","Status"),self.tr2("Data (hex)","Data (hex)"),"RX (hex)"])
@@ -206,10 +212,67 @@ class OfflinePage(QWidget):
             for col,value in enumerate(values):
                 self.raw.setItem(row,col,QTableWidgetItem(str(value)))
         self.status.setText(self.tr2("Ei avattua varmuuskopiota","No backup loaded") if not self.snapshot else
-            self.tr2("Varmennettu offline-kaappaus","Verified offline capture")+" · EH-203 / 2.15 · "+str(self.snapshot.get("created_at",""))+" · "+self.path)
+            self.tr2("Varmennettu offline-kaappaus","Verified offline capture")+" · EH-203 / "+firmware_version(self.snapshot)+" · "+str(self.snapshot.get("created_at",""))+" · "+self.path)
         if self.simulation is not None:
             self.status.setText(self.tr2("Simulaattorin nykyiset asetukset – ei laitevarmuuskopio","Current simulator settings – not a device backup"))
         self.populate_comparison()
+
+    def open_settings_report(self):
+        if self.snapshot is None or self.simulation is not None:
+            return
+        from .settings_report import report_text
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtPrintSupport import QPrinter, QPrintDialog
+        from pathlib import Path
+        try:
+            content = report_text(self.snapshot, self.lang)
+        except (ValueError, KeyError, TypeError) as exc:
+            QMessageBox.warning(self, self.report_button.text(), str(exc))
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(self.report_button.text())
+        dialog.resize(780, 650)
+        layout = QVBoxLayout(dialog)
+        preview = QPlainTextEdit(content)
+        preview.setReadOnly(True)
+        layout.addWidget(preview)
+        bar = QHBoxLayout()
+        layout.addLayout(bar)
+        def save_text():
+            path, _ = QFileDialog.getSaveFileName(dialog, self.tr2('Vie teksti','Export text'),
+                                                   'eh203-settings.txt', 'Text (*.txt)')
+            if path:
+                try:
+                    Path(path).write_text(content, encoding='utf-8')
+                except OSError as exc:
+                    QMessageBox.warning(dialog, dialog.windowTitle(), str(exc))
+        def document():
+            doc = QTextDocument()
+            doc.setPlainText(content)
+            return doc
+        def save_pdf():
+            path, _ = QFileDialog.getSaveFileName(dialog, self.tr2('Vie PDF','Export PDF'),
+                                                   'eh203-settings.pdf', 'PDF (*.pdf)')
+            if path:
+                printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+                printer.setOutputFormat(QPrinter.OutputFormat.PdfFormat)
+                printer.setOutputFileName(path)
+                document().print_(printer)
+                if printer.printerState() == QPrinter.PrinterState.Error:
+                    QMessageBox.warning(dialog, dialog.windowTitle(), self.tr2('PDF-vienti epäonnistui','PDF export failed'))
+        def print_report():
+            printer = QPrinter(QPrinter.PrinterMode.HighResolution)
+            chooser = QPrintDialog(printer, dialog)
+            if chooser.exec() == QDialog.DialogCode.Accepted:
+                document().print_(printer)
+        for label, callback in ((self.tr2('Vie TXT','Export TXT'), save_text),
+                                (self.tr2('Vie PDF','Export PDF'), save_pdf),
+                                (self.tr2('Tulosta','Print'), print_report),
+                                (self.tr2('Sulje','Close'), dialog.accept)):
+            button = QPushButton(label)
+            button.clicked.connect(callback)
+            bar.addWidget(button)
+        dialog.exec()
 
     def mark_editable(self):
         keys = self.editable_callback() if self.editable_callback else ()

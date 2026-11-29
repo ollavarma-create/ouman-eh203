@@ -1,0 +1,86 @@
+import copy
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from ouman_eh203.backup import (load, acquire, digest, known_fields, verify_file,
+    verify_read_profile, firmware_version)
+from ouman_eh203.settings_report import report_text
+from ouman_eh203.restore import plan
+from ouman_eh203.simulator import SimulatedSerial
+
+
+class SettingsReportTests(unittest.TestCase):
+    def setUp(self):
+        self.base = load(Path(__file__).parent/'fixtures/eh203_215/factory_reset_pass1.json')
+
+    def variant(self, firmware=216):
+        snapshot = copy.deepcopy(self.base)
+        record = snapshot['records']['1']
+        rx = bytearray.fromhex(record['rx'])
+        rx[13] = firmware
+        rx[-1] = sum(rx[1:-1]) & 255
+        record['rx'] = rx.hex(' ').upper()
+        record['data'] = rx[5:-1].hex(' ').upper()
+        snapshot['records_sha256'] = digest(snapshot['records'])
+        return snapshot
+
+    def test_read_only_profile(self):
+        candidate = self.variant()
+        self.assertTrue(verify_read_profile(candidate))
+        self.assertEqual(firmware_version(candidate), '2.16')
+        fields = known_fields(candidate, read_only_profile=True)
+        self.assertEqual(fields['firmware'], '2.16')
+        self.assertEqual(fields['fields']['l1_room_setpoint']['confidence'], 'layout_candidate')
+        with self.assertRaises(ValueError):
+            verify_file(candidate)
+        with self.assertRaises(ValueError):
+            known_fields(candidate)
+        with self.assertRaises(ValueError):
+            SimulatedSerial.from_snapshot(candidate)
+        with self.assertRaises(ValueError):
+            plan(candidate, self.base, allow_device_mismatch=True, allow_firmware_mismatch=True)
+
+    def test_unknown_firmware_and_bad_length_rejected(self):
+        with self.assertRaises(ValueError):
+            verify_read_profile(self.variant(217))
+        candidate = self.variant()
+        rec = candidate['records']['12']
+        rx = bytearray.fromhex(rec['rx'])
+        del rx[-2]
+        rx[2] -= 1
+        rx[-1] = sum(rx[1:-1]) & 255
+        rec['rx'] = rx.hex(' ').upper()
+        rec['data'] = rx[5:-1].hex(' ').upper()
+        candidate['records_sha256'] = digest(candidate['records'])
+        with self.assertRaisesRegex(ValueError, 'ID/length'):
+            verify_read_profile(candidate)
+
+    def test_reports_use_language_and_actual_firmware_without_mutation(self):
+        candidate = self.variant()
+        before = copy.deepcopy(candidate)
+        fi = report_text(candidate, 'fi')
+        en = report_text(candidate, 'en')
+        self.assertIn('Firmware: 2.16', fi)
+        self.assertIn('Huonelämpötilan asetus: 21.5 °C | s. 6', fi)
+        self.assertIn('Room temperature setting: 21.5 °C | p. 6', en)
+        self.assertIn('alustava', fi)
+        self.assertIn('provisional', en)
+        self.assertIn(candidate['records_sha256'], fi)
+        self.assertIn('EH-203__manual__fi.pdf', fi)
+        self.assertIn('EH-203__manual__en.pdf', en)
+        self.assertIn('Säätökäyrä', fi)
+        self.assertIn('Schedules', en)
+        self.assertEqual(candidate, before)
+        self.assertNotIn('layout matches', report_text(self.base, 'en'))
+
+    def test_capture_records_actual_firmware(self):
+        sim = SimulatedSerial.from_snapshot(self.base)
+        identity = bytearray(sim.blocks[1])
+        identity[8] = 216
+        sim.blocks[1] = bytes(identity)
+        with TemporaryDirectory() as d:
+            result = acquire(sim, Path(d)/'capture.json', 0, progress=lambda *_: None)
+        self.assertEqual(result['device']['actual_firmware'], '2.16')
+        self.assertTrue(verify_read_profile(result))
+        self.assertTrue(all(tx[1] == 0x81 for tx in sim.writes))
