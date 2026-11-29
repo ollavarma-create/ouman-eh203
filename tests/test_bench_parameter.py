@@ -437,3 +437,40 @@ class BenchParameterTests(unittest.TestCase):
             preview(self.capture(), 'dhw_high_alarm', 70)
         with self.assertRaises(ValueError):
             draft_preview(self.snapshot, {'l1_deviation_alarm': 27})
+
+
+    def test_restore_authorizes_only_confirmed_alarm_transitions(self):
+        import copy
+        from ouman_eh203.validation import propose
+        original = SimulatedSerial.from_snapshot(self.snapshot)
+        before = dict(original.blocks)
+        for pid, offset, target in ((12, 26, 27), (16, 6, 70)):
+            source = copy.deepcopy(self.snapshot)
+            data = bytearray(before[pid])
+            data[offset] = target
+            source['records'][str(pid)]['data'] = data.hex()
+            expected = propose(source, pid, before)
+            self.assertEqual(expected[pid], bytes(data))
+            self.assertEqual({i for i in before if before[i] != expected[i]}, {pid})
+            self.assertTrue(original.apply(pid, bytes(data)))
+            self.assertEqual(original.blocks[pid], bytes(data))
+            data[offset] = target + 1
+            source['records'][str(pid)]['data'] = data.hex()
+            with self.assertRaises(ValueError):
+                propose(source, pid, before)
+        original.reboot()
+        self.assertEqual(original.blocks[12][26], 27)
+        self.assertEqual(original.blocks[16][6], 70)
+
+    def test_restore_new_dhw_alarm_transition_requires_zero_boost(self):
+        import copy
+        from ouman_eh203.validation import propose
+        before = dict(self.sim.blocks)
+        b = bytearray(before[16])
+        b[4] = 5
+        before[16] = bytes(b)
+        source = copy.deepcopy(self.snapshot)
+        b[6] = 70
+        source['records']['16']['data'] = b.hex()
+        with self.assertRaisesRegex(ValueError, 'DHW parameter transition'):
+            propose(source, 16, before)
