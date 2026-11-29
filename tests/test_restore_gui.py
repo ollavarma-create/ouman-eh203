@@ -92,3 +92,30 @@ class RestoreGuiTests(unittest.TestCase):
                     self.assertFalse(d.apply_button.isEnabled())
                 d.worker_done()
                 self.assertEqual(d.apply_button.isEnabled(), status == 'preview_only')
+
+
+    def test_restore_progress_counts_only_verified_steps(self):
+        d = self.dialog
+        d.show_restore_progress('write', 1, 5, 65)
+        self.assertEqual(d.restore_bar.value(), 0)
+        self.assertIn('Writing settings (1/5, ID 65)', d.status.text())
+        d.show_restore_progress('stabilize', 1, 5, 65)
+        self.assertEqual(d.restore_bar.value(), 0)
+        self.assertIn('curve stabilization', d.status.text())
+        d.show_restore_progress('verified', 1, 5, 65)
+        self.assertEqual(d.restore_bar.value(), 1)
+        d.show_restore_progress('final_check', 5, 5, 0)
+        self.assertEqual(d.restore_bar.value(), 5)
+        self.assertIn('Checking final state', d.status.text())
+        d.restore_done(True, 'journal.json')
+        self.assertTrue(d.restore_bar.isHidden())
+        self.assertIn('Restore verified by readback', d.status.text())
+
+    def test_close_disabled_during_worker(self):
+        from unittest.mock import Mock
+        d = self.dialog
+        d.worker = Mock()
+        d.refresh_actions()
+        self.assertFalse(d.close_button.isEnabled())
+        d.worker_done()
+        self.assertTrue(d.close_button.isEnabled())
