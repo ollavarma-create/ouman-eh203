@@ -85,8 +85,13 @@ def build(source,before,*,persist_curves=False):
     for name,i,offset,width,*_ in __import__('ouman_eh203.registry',fromlist=['FIELDS']).FIELDS:
         if state[i][offset:offset+width]!=desired[i][offset:offset+width]:
             raise ValueError('Unrestored known field: '+name)
-    if semantic_key(state)!=semantic_key(desired) or state[43]!=desired[43] or state[17][17]!=desired[17][17]:
+    if semantic_key(state)!=semantic_key(desired) or state[43]!=desired[43]:
         raise ValueError('Unrestored schedule or digital dependency')
+    # ID17 has no validated serial write step yet. A matching Dig3 mirror alone
+    # cannot prove that the complete measurement routing is restored.
+    remaining = [i for i, (a,b) in enumerate(zip(state[17], desired[17])) if a != b]
+    if remaining:
+        raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
     return steps
 
 def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60):
