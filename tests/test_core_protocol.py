@@ -15,6 +15,6 @@ class CoreProtocolTests(unittest.TestCase):
     def test_write(self):
         self.assertEqual(write_frame(43,b'\x04\x00'),bytes.fromhex('02 82 04 00 2b 04 00 b5'))
     def test_registry(self):
-        self.assertEqual(len(FIELDS),82)
+        self.assertEqual(len(FIELDS),83)
         self.assertEqual(len(set(QUICK_IDS)),72)
-        self.assertEqual(len({f[0] for f in FIELDS}),82)
+        self.assertEqual(len({f[0] for f in FIELDS}),83)
