@@ -109,7 +109,7 @@ class SimulatedSerial:
                 updated[mirror]=bytes(data[i] for i in (1,3,5))+updated[mirror][3:]
             else:
                 return False
-        elif pid==12 and changes<= {3,4,5,7,14,20,27} and (20 not in changes or (old[20],data[20])==(5,15)):
+        elif pid==12 and changes<= {3,4,5,7,14,20,26,27} and (26 not in changes or (old[26],data[26])==(25,27)) and (20 not in changes or (old[20],data[20])==(5,15)):
             b=bytearray(updated[14]); b[16]=data[20]; updated[14]=bytes(b)
         elif pid==14 and changes<= {3,4,5,9,23}:
             pass
