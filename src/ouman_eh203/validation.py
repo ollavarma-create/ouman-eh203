@@ -142,6 +142,9 @@ def propose(source, pid, before):
             modified[offset]=target[offset]
         if any(modified.count(c)>1 for c in (5,11)):
             raise ValueError('Potential duplicate routing; manual review required')
+        remaining = [i for i, (a, b) in enumerate(zip(modified, target)) if a != b]
+        if remaining:
+            raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
         expected[pid]=bytes(modified)
     elif pid in (65,66):
         if any(before[i][0] != 0 or block(source,i)[0] != 0 for i in (65,66)):
@@ -183,7 +186,10 @@ def propose(source, pid, before):
         if pid == 16:
             for offset, initial, final in ((4,0,5),(6,65,72)):
                 if old[offset]!=target[offset]:
-                    if (old[offset],target[offset])!=(initial,final) or old[offset-1]!=0 or target[offset-1]!=0:
+                    allowed = {(initial,final)}
+                    if offset == 6 and old[3:5] == target[3:5] == bytes(2):
+                        allowed.add((65,70))
+                    if (old[offset],target[offset]) not in allowed or old[offset-1]!=0 or target[offset-1]!=0:
                         raise ValueError('DHW parameter transition outside bench proposal')
                     modified[offset]=target[offset]
         if pid == 14:
@@ -193,6 +199,10 @@ def propose(source, pid, before):
                         raise ValueError('Burner parameter transition outside bench proposal')
                     modified[offset]=target[offset]
         if pid == 12:
+            if old[26] != target[26]:
+                if (old[26],target[26]) != (25,27):
+                    raise ValueError('L1 deviation alarm outside verified transition')
+                modified[26]=target[26]
             desired_delay=target[20]
             if block(source,14)[16]!=desired_delay or old[20]!=before[14][16]:
                 raise ValueError('Room delay mirror mismatch')

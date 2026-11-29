@@ -132,3 +132,19 @@ class SettingsReportTests(unittest.TestCase):
         self.assertEqual(report['steps'], [])
         with self.assertRaises(ValueError):
             plan(candidate, self.base, allow_firmware_mismatch=True)
+
+
+    def test_unrestored_routing_offset_blocks_plan(self):
+        from ouman_eh203.validation import propose
+        candidate = self.variant()
+        rec = candidate['records']['17']
+        rx = bytearray.fromhex(rec['rx'])
+        rx[5+3] = 12
+        rx[-1] = sum(rx[1:-1]) & 255
+        rec['rx'] = rx.hex(' ').upper()
+        rec['data'] = rx[5:-1].hex(' ').upper()
+        candidate['records_sha256'] = digest(candidate['records'])
+        sim = SimulatedSerial.from_snapshot(self.base)
+        with self.assertRaisesRegex(ValueError, 'Unrestored measurement routing offsets: 3'):
+            propose(candidate, 17, dict(sim.blocks))
+        self.assertEqual(sim.writes, [])
