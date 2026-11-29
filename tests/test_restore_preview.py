@@ -14,7 +14,7 @@ class PreviewTests(unittest.TestCase):
         report = preview(self.snap,self.snap)
         self.assertEqual(report["steps"],[])
         self.assertEqual(report["status"],"no_changes")
-        self.assertEqual(len(report["fields"]),82)
+        self.assertEqual(len(report["fields"]),83)
         self.assertEqual(self.snap,original)
 
     def test_unvalidated_profile(self):
@@ -30,7 +30,7 @@ class PreviewTests(unittest.TestCase):
             report = preview(self.snap,self.snap)
         self.assertEqual(report["status"],"blocked")
         self.assertEqual(report["steps"],[])
-        self.assertEqual(len(report["fields"]),82)
+        self.assertEqual(len(report["fields"]),83)
         self.assertIn("Five-point",report["reason"])
 
     def test_incomplete(self):
