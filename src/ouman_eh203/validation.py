@@ -142,6 +142,9 @@ def propose(source, pid, before):
             modified[offset]=target[offset]
         if any(modified.count(c)>1 for c in (5,11)):
             raise ValueError('Potential duplicate routing; manual review required')
+        remaining = [i for i, (a, b) in enumerate(zip(modified, target)) if a != b]
+        if remaining:
+            raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
         expected[pid]=bytes(modified)
     elif pid in (65,66):
         if any(before[i][0] != 0 or block(source,i)[0] != 0 for i in (65,66)):
