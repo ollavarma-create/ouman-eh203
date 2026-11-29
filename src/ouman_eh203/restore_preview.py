@@ -1,5 +1,5 @@
 """Offline assessment only; never authorizes or executes writes."""
-from .backup import verify_file, known_fields
+from .backup import verify_file, verify_read_profile, known_fields
 from .restore import compatibility, block_identity, plan
 from .restore import IDS
 from .validation import block
@@ -14,8 +14,12 @@ def preview(source, target):
         report['status'] = 'unvalidated_firmware'
         report['excluded_ids'] = list(range(256))
         return report
-    desired = known_fields(source)['fields']
-    current = known_fields(target)['fields']
+    for snap in (source, target):
+        verify_read_profile(snap)
+        if set(snap['records']) != {str(i) for i in range(256)}:
+            raise ValueError('Full backup required')
+    desired = known_fields(source, read_only_profile=True)['fields']
+    current = known_fields(target, read_only_profile=True)['fields']
     report['fields'] = [(key, current[key]['value'], desired[key]['value'], desired[key]['unit'])
                         for key in sorted(desired)]
     report['excluded_ids'] = sorted(set(range(256))-set(IDS))
@@ -23,7 +27,8 @@ def preview(source, target):
         report['status'] = 'no_changes'
         return report
     try:
-        steps = plan(source, target, allow_device_mismatch=True)
+        steps = plan(source, target, allow_device_mismatch=True,
+                     allow_firmware_mismatch=report['experimental'])
     except ValueError as exc:
         report['status'] = 'blocked'
         report['reason'] = str(exc)
