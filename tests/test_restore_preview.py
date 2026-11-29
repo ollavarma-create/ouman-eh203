@@ -47,13 +47,21 @@ class PreviewTests(unittest.TestCase):
         from ouman_eh203.restore import plan, execute_simulated
         sim = SimulatedSerial.from_snapshot(self.snap)
         desired = SimulatedSerial.from_snapshot(self.snap)
+        # Both endpoints must use five-point mode; this test isolates a
+        # single DHW write, not the separate curve-mode conversion.
+        for controller in (sim, desired):
+            for pid in (65, 66):
+                controller.blocks[pid] = bytes(1) + controller.blocks[pid][1:]
+                controller.persistent[pid] = controller.blocks[pid]
         data = bytearray(desired.blocks[16])
         data[6] = 70
         desired.blocks[16] = bytes(data)
         with TemporaryDirectory() as tmp:
             source = acquire(desired, Path(tmp)/'source.json', 0,
                              progress=lambda *_: None)
-            steps = plan(source, self.snap)
+            current = acquire(sim, Path(tmp)/'current.json', 0,
+                              progress=lambda *_: None)
+            steps = plan(source, current)
             self.assertEqual([p for p,_,_ in steps], [16])
             events = []
             execute_simulated(sim, source, steps, [],
