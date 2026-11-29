@@ -6,7 +6,8 @@ from tempfile import TemporaryDirectory
 from ouman_eh203.backup import (load, acquire, digest, known_fields, verify_file,
     verify_read_profile, firmware_version)
 from ouman_eh203.settings_report import report_text
-from ouman_eh203.restore import plan
+from ouman_eh203.restore import plan, execute_simulated
+from ouman_eh203.restore_preview import preview
 from ouman_eh203.simulator import SimulatedSerial
 
 
@@ -39,7 +40,11 @@ class SettingsReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             SimulatedSerial.from_snapshot(candidate)
         with self.assertRaises(ValueError):
-            plan(candidate, self.base, allow_device_mismatch=True, allow_firmware_mismatch=True)
+            plan(candidate, self.base, allow_device_mismatch=True)
+        self.assertEqual(plan(candidate, self.base, allow_device_mismatch=True,
+                              allow_firmware_mismatch=True), [])
+        with self.assertRaises(ValueError):
+            plan(self.base, candidate, allow_device_mismatch=True, allow_firmware_mismatch=True)
 
     def test_unknown_firmware_and_bad_length_rejected(self):
         with self.assertRaises(ValueError):
@@ -84,3 +89,39 @@ class SettingsReportTests(unittest.TestCase):
         self.assertEqual(result['device']['actual_firmware'], '2.16')
         self.assertTrue(verify_read_profile(result))
         self.assertTrue(all(tx[1] == 0x81 for tx in sim.writes))
+
+
+    def test_candidate_migration_writes_only_target_settings(self):
+        candidate = self.variant()
+        rec = candidate['records']['12']
+        rx = bytearray.fromhex(rec['rx'])
+        rx[9] = 65
+        rx[-1] = sum(rx[1:-1]) & 255
+        rec['rx'] = rx.hex(' ').upper()
+        rec['data'] = rx[5:-1].hex(' ').upper()
+        candidate['records_sha256'] = digest(candidate['records'])
+        report = preview(candidate, self.base)
+        self.assertTrue(report['experimental'])
+        self.assertEqual(report['status'], 'preview_only')
+        self.assertEqual(report['steps'], [12])
+        steps = plan(candidate, self.base, allow_firmware_mismatch=True)
+        sim = SimulatedSerial.from_snapshot(self.base)
+        with self.assertRaises(ValueError):
+            execute_simulated(sim, candidate, steps, [],
+                              target_identity=sim.blocks[1][:9])
+        self.assertFalse(any(tx[1] == 0x82 for tx in sim.writes))
+        execute_simulated(sim, candidate, steps, [],
+                          target_identity=sim.blocks[1][:9],
+                          allow_firmware_mismatch=True)
+        self.assertEqual([tx[4] for tx in sim.writes if tx[1] == 0x82], [12])
+        sim.reboot()
+        self.assertEqual(sim.blocks[12][4], 65)
+        self.assertEqual(sim.blocks[1][8], 215)
+
+    def test_migration_unknown_source_stays_blocked(self):
+        candidate = self.variant(217)
+        report = preview(candidate, self.base)
+        self.assertFalse(report['compatible'])
+        self.assertEqual(report['steps'], [])
+        with self.assertRaises(ValueError):
+            plan(candidate, self.base, allow_firmware_mismatch=True)
