@@ -14,14 +14,18 @@ class ReferenceTests(unittest.TestCase):
 
     def test_reference(self):
         r=factory_reference(self.snapshot)
-        self.assertEqual(len(r['fields']),82)
+        self.assertEqual(len(r['fields']),83)
         self.assertEqual(r['source_records_sha256'],REFERENCE_SHA256)
         self.assertEqual(r['firmware'],'2.15')
         self.assertTrue(r['read_only'])
-        row=r['fields']['valve_center_close']
+        row=r['fields']['pump_summer_threshold']
         self.assertIsNone(row['factory_default'])
         self.assertEqual(row['observed_factory_default'],'19')
-        self.assertEqual(row['documentation_status'],'unresolved')
+        self.assertEqual(row['documentation_status'],'partial')
+        self.assertEqual(row['observed_unit'],'°C')
+        valve=r['fields']['l1_summer_valve_close']
+        self.assertIsNone(valve['factory_default'])
+        self.assertEqual(valve['observed_factory_default'],'1')
 
     def test_unregistered_reference(self):
         self.snapshot['records_sha256']='0'*64
