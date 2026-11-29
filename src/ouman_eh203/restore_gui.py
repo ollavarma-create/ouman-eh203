@@ -18,17 +18,18 @@ class RestoreWorker(QThread):
         self.cancel = Event()
         self.safety_path = None
         self.bench_confirmation = None
+        self.firmware_approved = False
     def run(self):
         try:
             if self.steps is not None:
                 if self.sim is None:
                     current = load(self.safety_path)
                     verify_file(current)
-                    if current != self.target or plan(self.source,current,allow_device_mismatch=True) != self.steps:
+                    if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved) != self.steps:
                         raise ValueError('Safety backup or approved plan changed')
-                    execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True)
+                    execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
                 else:
-                    execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, journal_path=self.path)
+                    execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path)
                 self.outcome.emit(True, str(self.path))
                 return
             ser = self.sim if self.sim is not None else open_serial(self.port)
@@ -53,6 +54,7 @@ class RestoreDialog(QDialog):
         self.target = None
         self.approved_steps = None
         self.safety_path = None
+        self.firmware_approved = False
         self.directory = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)) / 'restore-safety'
         self.directory.mkdir(parents=True, exist_ok=True)
         self.source_path = ''
@@ -114,6 +116,7 @@ class RestoreDialog(QDialog):
         self.source = None
         self.target = None
         self.approved_steps = None
+        self.firmware_approved = False
         self.apply_button.setEnabled(False)
         self.source_path = ""
         self.choose.setEnabled(False)
@@ -171,7 +174,7 @@ class RestoreDialog(QDialog):
         if self.open_target(detail):
             report = preview(self.source,result)
             if report["status"] == "preview_only" and report["steps"]:
-                self.approved_steps = plan(self.source,result,allow_device_mismatch=True)
+                self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
 
     def apply_restore(self):
         if self.worker is not None or not self.approved_steps:
@@ -187,6 +190,7 @@ class RestoreDialog(QDialog):
         worker = RestoreWorker(self.port,self.sim,self.directory/(uuid4().hex+"-journal.json"),self.source,self.target,steps,self)
         worker.safety_path = self.safety_path
         worker.bench_confirmation = confirmation
+        worker.firmware_approved = self.firmware_approved
         self.start_worker(worker,self.restore_done)
 
     def restore_done(self, result, detail):
@@ -206,6 +210,7 @@ class RestoreDialog(QDialog):
             super().closeEvent(event)
 
     def open_target(self,path):
+        self.firmware_approved = False
         self.clear_preview()
         self.status.setToolTip('')
         self.target_label.setText(self.tr2('Turvavarmuuskopio: ','Safety backup: ')+str(path))
@@ -218,7 +223,7 @@ class RestoreDialog(QDialog):
             return False
         firmware = lambda n: f"{n//100}.{n%100:02d}"
         identity = firmware(report["source_firmware"])+" → "+firmware(report["target_firmware"])
-        if report["firmware_mismatch"] or not report["compatible"]:
+        if not report["compatible"]:
             warning = self.tr2(
                 "Firmwareyhteensopivuutta ei ole varmennettu. Asetusten palautus voi epäonnistua. Kirjoituksia ei sallita. Jatketaanko yhteensopivuusanalyysiin?",
                 "Firmware compatibility is unverified. Restoration may fail. Writes are not allowed. Continue to compatibility assessment?")
@@ -227,6 +232,16 @@ class RestoreDialog(QDialog):
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
                 self.status.setText(self.tr2("Peruutettu","Cancelled"))
                 return False
+        if report['compatible'] and report['experimental']:
+            warning = self.tr2(
+                'Rakenteet vastaavat samaa protokollaprofiilia. Firmwaremigraatio on kokeellinen ja sallittu vain eristetyllä 2.15-testilaitteella. Jatketaanko suunnitteluun?',
+                'Structures match a common protocol profile. Firmware migration is experimental and allowed only on an isolated 2.15 bench controller. Continue preview?')
+            if QMessageBox.warning(self,self.windowTitle(),identity+"\n"+warning,
+                QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
+                self.status.setText(self.tr2('Peruutettu','Cancelled'))
+                return False
+            self.firmware_approved = True
         if report["device_mismatch"] and report["compatible"]:
             if QMessageBox.question(self,self.windowTitle(),self.tr2(
                 "Eri säädin. Jatketaanko suunnitteluun?","Different controller. Continue preview?"),
@@ -238,7 +253,7 @@ class RestoreDialog(QDialog):
             (self.tr2("Ei varmennettua firmwareprofiilia; kaikki kirjoitukset estetty.","No validated firmware profile; all writes blocked.") if not report["compatible"] else
             self.tr2("Suunnitellut kirjoitusoperaatiot: ","Planned write operations: ")+str(len(report["steps"]))+"\n"+
             self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(len(report["excluded_ids"]))))
-        self.technical_text = self.tr2("Suunnitellut kirjoitus-ID:t: ","Planned write IDs: ")+str(report["steps"])+"\n"+self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(report["excluded_ids"])
+        self.technical_text = self.tr2('Protokollaprofiili: ','Protocol profile: ')+report['profile']+'\n'+self.tr2("Suunnitellut kirjoitus-ID:t: ","Planned write IDs: ")+str(report["steps"])+"\n"+self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(report["excluded_ids"])
         self.technical.setEnabled(True)
         if report["status"] == "blocked":
             self.status.setText(identity+"\n"+self.tr2("Palautus estetty – ei hyväksyttyä kirjoitussuunnitelmaa: ","Restore blocked – no approved write plan: ")+report["reason"])

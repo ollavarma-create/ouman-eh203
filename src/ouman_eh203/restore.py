@@ -1,5 +1,5 @@
 """Validated restore engine with explicit isolated bench entry point."""
-from .backup import verify_file, known_fields, atomic_json
+from .backup import verify_file, verify_read_profile, atomic_json
 from pathlib import Path
 import json
 import os
@@ -14,6 +14,13 @@ from .transaction import write_and_observe
 IDS=(4,5,6,7,8,9,12,13,14,16,17,43,44,47,65,66)
 ORDER=(65,66,12,13,16,43,44,14,47,4,6,8)
 
+# Evidence for interpretation and target-side writes is deliberately separate.
+# A matching structural profile alone does not establish write behavior.
+PROFILE = 'eh203-layout-v1'
+SOURCE_EVIDENCE = {215: 'validated', 216: 'candidate'}
+TARGET_WRITE_EVIDENCE = {215: 'bench_validated'}
+
+
 def compatibility(source_identity, target_identity):
     if len(source_identity)!=9 or len(target_identity)!=9:
         raise ValueError('Incomplete identity')
@@ -22,7 +29,9 @@ def compatibility(source_identity, target_identity):
     return dict(device_mismatch=source_identity[:4]!=target_identity[:4],
                 firmware_mismatch=source_identity[8]!=target_identity[8],
                 source_firmware=source_identity[8],target_firmware=target_identity[8],
-                compatible=(source_identity[8],target_identity[8])==(215,215))
+                compatible=(source_identity[8] in SOURCE_EVIDENCE and target_identity[8] in TARGET_WRITE_EVIDENCE),
+                experimental=(source_identity[8] != target_identity[8]),
+                profile=PROFILE)
 
 def authorize(source_identity,target_identity,allow_device_mismatch=False,allow_firmware_mismatch=False):
     report=compatibility(source_identity,target_identity)
@@ -34,11 +43,15 @@ def authorize(source_identity,target_identity,allow_device_mismatch=False,allow_
         raise ValueError('No validated firmware migration profile')
     return report
 
+def verify_restore_capture(snapshot):
+    verify_read_profile(snapshot)
+    if set(snapshot['records'])!={str(i) for i in range(256)}:
+        raise ValueError('Full backup required')
+
+
 def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=False):
     for snap in (source,current):
-        verify_file(snap)
-        if set(snap['records'])!={str(i) for i in range(256)}:
-            raise ValueError('Full backup required')
+        verify_restore_capture(snap)
     authorize(block_identity(source),block_identity(current),allow_device_mismatch,allow_firmware_mismatch)
     return build(source,{i:block(current,i) for i in IDS})
 
@@ -77,7 +90,7 @@ def build(source,before,*,persist_curves=False):
     return steps
 
 def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60):
-    verify_file(source)
+    verify_restore_capture(source)
     def read():
         return {i:decode(exchange(sim,request(i)),i,len(block(source,i))) for i in IDS}
     actual=decode(exchange(sim,request(1)),1,len(bytes.fromhex(source['records']['1']['data'])))[:9]
@@ -90,7 +103,9 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
     if journal_path is not None:
         journal_path=Path(journal_path)
         journal=dict(schema='ouman.eh203.restore-journal.v1',source_sha256=source['records_sha256'],
-                     target_identity=actual.hex(),status='running',persistence_verified=False,entries=[])
+                     target_identity=actual.hex(),source_identity=block_identity(source).hex(),
+                     protocol_profile=PROFILE,experimental=block_identity(source)[8]!=actual[8],
+                     status='running',persistence_verified=False,entries=[])
         with journal_path.open('x') as f:
             json.dump(journal,f)
             f.flush()
@@ -174,7 +189,7 @@ def recovery_preview(sim,source,journal_path,*,allow_device_mismatch=False,allow
     """Read actual state, never replay a logged command. No writes."""
     if type(sim) is not SimulatedSerial:
         raise TypeError('Simulation only')
-    verify_file(source)
+    verify_restore_capture(source)
     journal=json.loads(Path(journal_path).read_text())
     if journal.get('schema')!='ouman.eh203.restore-journal.v1' or journal.get('source_sha256')!=source['records_sha256']:
         raise ValueError('Journal/source mismatch')
