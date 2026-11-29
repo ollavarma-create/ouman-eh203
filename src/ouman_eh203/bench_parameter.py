@@ -15,7 +15,9 @@ from .transaction import write_and_observe
 
 KEYS = ('l1_room_setpoint', 'l1_supply_max', 'dhw_setpoint')
 # Exact candidate transitions for isolated research, not restore authorization.
-PROBE_TRANSITIONS = {'l1_deviation_alarm': (25, 27), 'dhw_high_alarm': (65, 70)}
+PROBE_TRANSITIONS = {'l1_deviation_alarm': (25, 27), 'dhw_high_alarm': (65, 70),
+                     'r1_config': (0, 5), 'pump_summer_threshold': (19, 25),
+                     'l1_summer_valve_close': (1, 0), 'l2_summer_valve_close': (1, 0)}
 MAP = {f[0]: f[1:] for f in FIELDS if f[0] in KEYS or f[0] in PROBE_TRANSITIONS}
 
 
@@ -52,7 +54,11 @@ def preview(snapshot, key, value):
     value = Decimal(str(value))
     if not value.is_finite():
         raise ValueError('Non-finite value')
-    low, high = PARAMETERS[key]['manual_range']
+    manual_range = PARAMETERS[key]['manual_range']
+    # Unpublished ranges for exact probes are not generalized from one sample.
+    if manual_range is None and key in PROBE_TRANSITIONS:
+        manual_range = sorted(PROBE_TRANSITIONS[key])
+    low, high = manual_range
     raw = value / factor
     data = state[pid]
     old = Decimal(int.from_bytes(data[offset:offset+width], 'big', signed=signed)) * factor
@@ -61,7 +67,19 @@ def preview(snapshot, key, value):
             raise ValueError('Outside exact experimental transition')
         if key == 'dhw_high_alarm' and (data[3:5] != bytes(2) or data[5] != 0):
             raise ValueError('DHW boost or high-byte dependency outside probe')
-        bench_low, bench_high = PROBE_TRANSITIONS[key]
+        if key == 'r1_config' and (state[44][9] != 0 or state[44][8] != 19
+                or state[12][22] != 1 or state[14][18] != 0):
+            raise ValueError('Pump selection outside observed initial configuration')
+        if key in ('pump_summer_threshold','l1_summer_valve_close') and (
+                state[44][9] != 0 or state[44][10] != 5 or state[14][18] != 0):
+            raise ValueError('Pump mode dependency outside probe')
+        if key == 'l1_summer_valve_close' and state[44][8] != 25:
+            raise ValueError('Summer threshold outside observed configuration')
+        if key == 'l2_summer_valve_close' and (
+                state[44][8:11] != bytes([25,0,5]) or state[12][22] != 0
+                or state[17][7] != 0x0c):
+            raise ValueError('L2 probe requires observed pump configuration and unassigned L2 supply')
+        bench_low, bench_high = sorted(PROBE_TRANSITIONS[key])
     else:
         bench_low, bench_high = BOUNDS[key]
     if not low <= value <= high or not bench_low <= raw <= bench_high or raw != raw.to_integral_value():

@@ -11,8 +11,8 @@ class DefaultsTests(unittest.TestCase):
     def test_comparison(self):
         before=copy.deepcopy(self.factory)
         report=compare_defaults(self.factory,factory_reset_confirmed=True)
-        self.assertEqual(len(report['fields']),82)
-        self.assertEqual(sum(report['counts'].values()),82)
+        self.assertEqual(len(report['fields']),87)
+        self.assertEqual(sum(report['counts'].values()),87)
         self.assertEqual(report['source_records_sha256'],self.factory['records_sha256'])
         self.assertTrue(report['read_only'])
         self.assertEqual(self.factory,before)

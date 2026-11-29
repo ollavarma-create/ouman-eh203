@@ -85,11 +85,19 @@ def build(source,before,*,persist_curves=False):
     for name,i,offset,width,*_ in __import__('ouman_eh203.registry',fromlist=['FIELDS']).FIELDS:
         if state[i][offset:offset+width]!=desired[i][offset:offset+width]:
             raise ValueError('Unrestored known field: '+name)
-    if semantic_key(state)!=semantic_key(desired) or state[43]!=desired[43] or state[17][17]!=desired[17][17]:
+    if semantic_key(state)!=semantic_key(desired) or state[43]!=desired[43]:
         raise ValueError('Unrestored schedule or digital dependency')
+    # ID17 has no validated serial write step yet. A matching Dig3 mirror alone
+    # cannot prove that the complete measurement routing is restored.
+    remaining = [i for i, (a,b) in enumerate(zip(state[17], desired[17])) if a != b]
+    if remaining:
+        raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
     return steps
 
-def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60):
+def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60, progress=None):
+    notify = progress or (lambda *_: None)
+    total = len(steps)
+    notify('check',0,total,0)
     verify_restore_capture(source)
     def read():
         return {i:decode(exchange(sim,request(i)),i,len(block(source,i))) for i in IDS}
@@ -116,6 +124,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
             atomic_json(journal_path,journal)
     steps=[(p,dict(b),dict(e)) for p,b,e in steps]
     for index,(pid,before,expected) in enumerate(steps):
+        notify('check_step',index+1,total,pid)
         if decode(exchange(sim,request(1)),1,len(bytes.fromhex(source['records']['1']['data'])))[:9]!=actual:
             raise ValueError('Target identity changed')
         if read()!=before:
@@ -126,8 +135,17 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
             journal['entries'].append(entry)
             entry['before']={str(k):v.hex() for k,v in before.items()}
             entry['expected']={str(k):v.hex() for k,v in expected.items()}
-        observed=write_and_observe(entry, send=lambda tx: exchange(sim,tx),
-            acknowledge=lambda rx: decode(rx,pid,0), settle=settle, read=read, save=save)
+        def send(tx):
+            notify('write',index+1,total,pid)
+            return exchange(sim,tx)
+        def wait():
+            notify('settle',index+1,total,pid)
+            settle()
+        def readback():
+            notify('readback',index+1,total,pid)
+            return read()
+        observed=write_and_observe(entry, send=send,
+            acknowledge=lambda rx: decode(rx,pid,0), settle=wait, read=readback, save=save)
         if pid==65 and before[65][0]==1 and expected[65][0]==0:
             # Validate every sample; only intermediate Y coordinates may drift.
             def validate(sample):
@@ -141,6 +159,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
                     allowed[j]=bytes(b)
                 if sample!=allowed:
                     raise ValueError('Unexpected mode transition')
+            notify('stabilize',index+1,total,pid)
             started=stable_since=clock()
             entry['mode_samples']=[]
             while True:
@@ -176,6 +195,8 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
         entry['observed']={str(k):v.hex() for k,v in observed.items()}
         entry['status']='verified'
         save()
+        notify('verified',index+1,total,pid)
+    notify('final_check',total,total,0)
     result=read()
     if build(source,result):
         raise ValueError('Final state still requires restore')
@@ -183,6 +204,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
         journal['status']='complete'
         journal['verification']='readback_only'
         save()
+    notify('complete',total,total,0)
     return result
 
 def recovery_preview(sim,source,journal_path,*,allow_device_mismatch=False,allow_firmware_mismatch=False):
@@ -207,7 +229,7 @@ def execute_simulated(sim,source,steps,log,**kwargs):
         raise TypeError('Simulation only')
     return _execute(sim,source,steps,log,**kwargs)
 
-def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_device_mismatch=False,allow_firmware_mismatch=False):
+def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_device_mismatch=False,allow_firmware_mismatch=False,progress=None):
     """Experimental physical restore, isolated controller only."""
     from .transport import open_serial
     import time
@@ -220,4 +242,4 @@ def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_devi
                         allow_device_mismatch=allow_device_mismatch,
                         allow_firmware_mismatch=allow_firmware_mismatch,
                         journal_path=journal_path,settle=lambda:time.sleep(5),
-                        mode_wait=lambda:time.sleep(2),stable_seconds=10)
+                        mode_wait=lambda:time.sleep(2),stable_seconds=10,progress=progress)

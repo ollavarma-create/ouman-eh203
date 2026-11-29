@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QPushButton,QLabel,QFileDialog,
-    QTableWidget,QTableWidgetItem,QAbstractItemView,QMessageBox,QCheckBox,QInputDialog)
+    QTableWidget,QTableWidgetItem,QAbstractItemView,QMessageBox,QCheckBox,QInputDialog,QProgressBar)
 from .backup import load, acquire, verify_file
 from .restore import plan, execute_simulated, execute_bench, block_identity
 from .transport import open_serial
@@ -11,6 +11,7 @@ from threading import Event
 class RestoreWorker(QThread):
     outcome = Signal(object, str)
     progress = Signal(int, int)
+    restore_progress = Signal(str, int, int, int)
     def __init__(self, port, sim, path, source=None, target=None, steps=None, parent=None):
         super().__init__(parent)
         self.port, self.sim, self.path = port, sim, path
@@ -22,14 +23,15 @@ class RestoreWorker(QThread):
     def run(self):
         try:
             if self.steps is not None:
+                self.restore_progress.emit('check',0,len(self.steps),0)
                 if self.sim is None:
                     current = load(self.safety_path)
                     verify_file(current)
                     if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved) != self.steps:
                         raise ValueError('Safety backup or approved plan changed')
-                    execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
+                    execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,progress=self.restore_progress.emit)
                 else:
-                    execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path)
+                    execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path,progress=self.restore_progress.emit)
                 self.outcome.emit(True, str(self.path))
                 return
             ser = self.sim if self.sim is not None else open_serial(self.port)
@@ -51,6 +53,7 @@ class RestoreDialog(QDialog):
         self.source = source
         self.port, self.sim = port, sim
         self.worker = None
+        self.processing_capture = False
         self.target = None
         self.approved_steps = None
         self.safety_path = None
@@ -79,6 +82,9 @@ class RestoreDialog(QDialog):
         layout.addWidget(self.target_label)
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
+        self.restore_bar = QProgressBar()
+        self.restore_bar.setVisible(False)
+        layout.addWidget(self.restore_bar)
         self.fields = []
         self.technical = QPushButton(self.tr2('Tekniset tiedot','Technical details'))
         self.technical.setEnabled(False)
@@ -99,9 +105,9 @@ class RestoreDialog(QDialog):
         self.apply_button.setEnabled(False)
         self.apply_button.clicked.connect(self.apply_restore)
         layout.addWidget(self.apply_button)
-        close = QPushButton(self.tr2("Sulje","Close"))
-        close.clicked.connect(self.reject)
-        layout.addWidget(close)
+        self.close_button = QPushButton(self.tr2("Sulje","Close"))
+        self.close_button.clicked.connect(self.reject)
+        layout.addWidget(self.close_button)
 
     def tr2(self,fi,en):
         return fi if self.lang == "fi" else en
@@ -137,7 +143,7 @@ class RestoreDialog(QDialog):
         return True
 
     def select(self):
-        if self.worker is not None or self.source is None:
+        if self.worker is not None or self.processing_capture or self.source is None:
             return
         self.apply_button.setEnabled(False)
         self.approved_steps = None
@@ -147,37 +153,76 @@ class RestoreDialog(QDialog):
 
     def start_worker(self, worker, callback):
         self.worker = worker
-        self.source_button.setEnabled(False)
-        self.choose.setEnabled(False)
-        self.apply_button.setEnabled(False)
+        self.refresh_actions()
+        self.restore_bar.setVisible(worker.steps is not None)
+        if worker.steps is not None:
+            self.show_restore_progress('check',0,len(worker.steps),0)
         worker.outcome.connect(callback)
         worker.progress.connect(self.show_progress)
+        worker.restore_progress.connect(self.show_restore_progress)
         worker.finished.connect(self.worker_done)
         worker.start()
 
     def show_progress(self, count, total):
         self.status.setText(f"{count}/{total}")
 
+    def show_restore_progress(self, phase, step, total, pid):
+        labels = {
+            'check': self.tr2('Tarkistetaan kohde ja hyväksytty suunnitelma','Checking target and approved plan'),
+            'check_step': self.tr2('Tarkistetaan lähtötila','Checking initial state'),
+            'write': self.tr2('Kirjoitetaan asetukset','Writing settings'),
+            'settle': self.tr2('Odotetaan säätimen päivitystä','Waiting for controller update'),
+            'readback': self.tr2('Luetaan asetukset takaisin','Reading settings back'),
+            'stabilize': self.tr2('Odotetaan säätökäyrän vakautumista','Waiting for curve stabilization'),
+            'verified': self.tr2('Kirjoitus varmennettu','Write verified'),
+            'final_check': self.tr2('Tarkistetaan lopputila','Checking final state'),
+            'complete': self.tr2('Lopputila varmennettu','Final state verified'),
+        }
+        count = step if phase in ('verified','final_check','complete') else max(0,step-1)
+        self.restore_bar.setRange(0,total or 1)
+        self.restore_bar.setValue(count if total else int(phase == 'complete'))
+        detail = f" ({step}/{total}, ID {pid})" if pid else ""
+        self.status.setText(labels[phase]+detail+'\n'+self.tr2(
+            'Palautus käynnissä. Älä irrota kaapelia tai katkaise virtaa.',
+            'Restore in progress. Do not disconnect the cable or power.'))
+
     def worker_done(self):
         self.worker.deleteLater()
         self.worker = None
-        self.source_button.setEnabled(True)
-        self.choose.setEnabled(self.source is not None)
-        self.apply_button.setEnabled(bool(self.approved_steps))
+        self.refresh_actions()
+
+    def refresh_actions(self):
+        idle = self.worker is None and not self.processing_capture
+        self.source_button.setEnabled(idle)
+        self.choose.setEnabled(idle and self.source is not None)
+        self.apply_button.setEnabled(idle and bool(self.approved_steps))
+        self.close_button.setEnabled(idle)
 
     def capture_done(self, result, detail):
-        if result is None:
-            self.status.setText(self.tr2("Luku epäonnistui: ","Read failed: ")+detail)
-            return
-        self.target = result
-        self.safety_path = detail
-        if self.open_target(detail):
-            report = preview(self.source,result)
-            if report["status"] == "preview_only" and report["steps"]:
-                self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
+        # QMessageBox runs a nested Qt event loop. finished can arrive
+        # while the user is still answering the compatibility questions.
+        self.processing_capture = True
+        self.approved_steps = None
+        self.refresh_actions()
+        try:
+            if result is None:
+                self.status.setText(self.tr2("Luku epäonnistui: ","Read failed: ")+detail)
+                return
+            self.target = result
+            self.safety_path = detail
+            if self.open_target(detail):
+                report = preview(self.source,result)
+                if report["status"] == "preview_only" and report["steps"]:
+                    self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
+            self.approved_steps = None
+            self.status.setText(self.tr2("Suunnitelma hylätty: ","Preview rejected: ")+str(exc))
+        finally:
+            self.processing_capture = False
+            self.refresh_actions()
 
     def apply_restore(self):
-        if self.worker is not None or not self.approved_steps:
+        if self.worker is not None or self.processing_capture or not self.approved_steps:
             return
         confirmation = None
         if self.sim is None:
@@ -194,17 +239,18 @@ class RestoreDialog(QDialog):
         self.start_worker(worker,self.restore_done)
 
     def restore_done(self, result, detail):
+        self.restore_bar.setVisible(False)
         self.status.setText((self.tr2("Palautus varmennettu takaisinluvulla: ","Restore verified by readback: ") if result else self.tr2("Palautus keskeytyi; tarkista nykytila: ","Restore interrupted; inspect current state: "))+detail)
         if result and self.sim is None:
             self.status.setText(self.status.text()+'\n'+self.tr2('Pysyvyyttä uudelleenkäynnistyksen jälkeen ei ole varmennettu.','Persistence after restart has not been verified.'))
         self.clear_preview()
 
     def reject(self):
-        if self.worker is None:
+        if self.worker is None and not self.processing_capture:
             super().reject()
 
     def closeEvent(self,event):
-        if self.worker is not None:
+        if self.worker is not None or self.processing_capture:
             event.ignore()
         else:
             super().closeEvent(event)

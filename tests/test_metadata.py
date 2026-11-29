@@ -71,9 +71,11 @@ class MetadataTests(unittest.TestCase):
         self.assertIn('manual_label_conflict',get_metadata('r1_outdoor_threshold')['dependencies'])
 
     def test_all_fields_reviewed(self):
-        self.assertEqual(len(PARAMETERS),82)
+        self.assertEqual(len(PARAMETERS),87)
         self.assertFalse(any(e['documentation_status']=='pending' for e in PARAMETERS.values()))
-        self.assertEqual(get_metadata('valve_center_close')['documentation_status'],'unresolved')
+        self.assertEqual(get_metadata('pump_summer_threshold')['manual_page']['fi'],26)
+        self.assertEqual(get_metadata('l1_summer_valve_close')['choices'][0]['fi'],'Säätö')
+        self.assertEqual(get_metadata('r1_config')['choices'][5]['fi'],'Lämmityspumppu')
 
     def test_pressure_defaults(self):
         self.assertIsNone(get_metadata('pressure_range')['factory_default'])

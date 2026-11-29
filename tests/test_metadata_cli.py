@@ -17,7 +17,7 @@ class MetadataCliTests(unittest.TestCase):
 
     def test_all_metadata(self):
         report=self.run_json(['metadata','--lang','en'])
-        self.assertEqual(len(report['fields']),82)
+        self.assertEqual(len(report['fields']),87)
         self.assertTrue(report['read_only'])
 
     def test_localized_key(self):
@@ -29,7 +29,7 @@ class MetadataCliTests(unittest.TestCase):
 
     def test_compare(self):
         report=self.run_json(['compare-defaults','--source',str(FACTORY),'--confirm-factory-reset'])
-        self.assertEqual(sum(report['counts'].values()),82)
+        self.assertEqual(sum(report['counts'].values()),87)
 
     def test_no_confirmation(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as exc:
