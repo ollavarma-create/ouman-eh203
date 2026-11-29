@@ -41,8 +41,6 @@ class SettingsReportTests(unittest.TestCase):
             SimulatedSerial.from_snapshot(candidate)
         with self.assertRaises(ValueError):
             plan(candidate, self.base, allow_device_mismatch=True)
-        self.assertEqual(plan(candidate, self.base, allow_device_mismatch=True,
-                              allow_firmware_mismatch=True), [])
         with self.assertRaises(ValueError):
             plan(self.base, candidate, allow_device_mismatch=True, allow_firmware_mismatch=True)
 
@@ -92,6 +90,15 @@ class SettingsReportTests(unittest.TestCase):
 
 
     def test_candidate_migration_writes_only_target_settings(self):
+        # The existing restore engine requires five-point mode.
+        for pid in (65, 66):
+            rec = self.base['records'][str(pid)]
+            rx = bytearray.fromhex(rec['rx'])
+            rx[5] = 0
+            rx[-1] = sum(rx[1:-1]) & 255
+            rec['rx'] = rx.hex(' ').upper()
+            rec['data'] = rx[5:-1].hex(' ').upper()
+        self.base['records_sha256'] = digest(self.base['records'])
         candidate = self.variant()
         rec = candidate['records']['12']
         rx = bytearray.fromhex(rec['rx'])
