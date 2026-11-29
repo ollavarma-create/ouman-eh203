@@ -148,3 +148,50 @@ class SettingsReportTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unrestored measurement routing offsets: 3'):
             propose(candidate, 17, dict(sim.blocks))
         self.assertEqual(sim.writes, [])
+
+
+    def test_actual_migration_plan_rejects_all_unrestored_routing(self):
+        for pid in (65, 66):
+            rec = self.base['records'][str(pid)]
+            rx = bytearray.fromhex(rec['rx'])
+            rx[5] = 0
+            rx[-1] = sum(rx[1:-1]) & 255
+            rec['rx'] = rx.hex(' ').upper()
+            rec['data'] = rx[5:-1].hex(' ').upper()
+        self.base['records_sha256'] = digest(self.base['records'])
+        candidate = self.variant()
+        rec = candidate['records']['17']
+        rx = bytearray.fromhex(rec['rx'])
+        rx[8] = 12
+        rx[-1] = sum(rx[1:-1]) & 255
+        rec['rx'] = rx.hex(' ').upper()
+        rec['data'] = rx[5:-1].hex(' ').upper()
+        candidate['records_sha256'] = digest(candidate['records'])
+        with self.assertRaisesRegex(ValueError, 'Unrestored measurement routing offsets: 3'):
+            plan(candidate, self.base, allow_firmware_mismatch=True)
+
+    def test_trace_compares_payloads_not_headers_or_timestamps(self):
+        from ouman_eh203.bench_trace import differences
+        sim = SimulatedSerial.from_snapshot(self.base)
+        b = bytearray(sim.blocks[44])
+        b[10] = 5
+        sim.blocks[44] = bytes(b)
+        with TemporaryDirectory() as d:
+            after = acquire(sim, Path(d)/'after.json', 0, quick=True, progress=lambda *_: None)
+        self.assertEqual(differences(self.base, after), {44: [(10, 0, 5)]})
+        self.assertTrue(all(tx[1] == 0x81 for tx in sim.writes))
+
+    def test_trace_rejects_different_identity_and_incomplete_capture(self):
+        from ouman_eh203.bench_trace import differences
+        sim = SimulatedSerial.from_snapshot(self.base)
+        b = bytearray(sim.blocks[1])
+        b[0] ^= 1
+        sim.blocks[1] = bytes(b)
+        with TemporaryDirectory() as d:
+            after = acquire(sim, Path(d)/'after.json', 0, quick=True, progress=lambda *_: None)
+        with self.assertRaisesRegex(ValueError, 'Different controller'):
+            differences(self.base, after)
+        del after['records']['101']
+        after['records_sha256'] = digest(after['records'])
+        with self.assertRaises(ValueError):
+            differences(self.base, after)
