@@ -14,7 +14,9 @@ from .transport import exchange, open_serial
 from .transaction import write_and_observe
 
 KEYS = ('l1_room_setpoint', 'l1_supply_max', 'dhw_setpoint')
-MAP = {f[0]: f[1:] for f in FIELDS if f[0] in KEYS}
+# Exact candidate transitions for isolated research, not restore authorization.
+PROBE_TRANSITIONS = {'l1_deviation_alarm': (25, 27), 'dhw_high_alarm': (65, 70)}
+MAP = {f[0]: f[1:] for f in FIELDS if f[0] in KEYS or f[0] in PROBE_TRANSITIONS}
 
 
 @dataclass(frozen=True)
@@ -52,11 +54,18 @@ def preview(snapshot, key, value):
         raise ValueError('Non-finite value')
     low, high = PARAMETERS[key]['manual_range']
     raw = value / factor
-    bench_low, bench_high = BOUNDS[key]
-    if not low <= value <= high or not bench_low <= raw <= bench_high or raw != raw.to_integral_value():
-        raise ValueError('Outside documented/bench range or resolution')
     data = state[pid]
     old = Decimal(int.from_bytes(data[offset:offset+width], 'big', signed=signed)) * factor
+    if key in PROBE_TRANSITIONS:
+        if (old, value) != PROBE_TRANSITIONS[key]:
+            raise ValueError('Outside exact experimental transition')
+        if key == 'dhw_high_alarm' and (data[3:5] != bytes(2) or data[5] != 0):
+            raise ValueError('DHW boost or high-byte dependency outside probe')
+        bench_low, bench_high = PROBE_TRANSITIONS[key]
+    else:
+        bench_low, bench_high = BOUNDS[key]
+    if not low <= value <= high or not bench_low <= raw <= bench_high or raw != raw.to_integral_value():
+        raise ValueError('Outside documented/bench range or resolution')
     after = data[:offset] + int(raw).to_bytes(width, 'big', signed=signed) + data[offset+width:]
     if pid == 12 and after[3] > after[4]:
         raise ValueError('Supply maximum below minimum')
