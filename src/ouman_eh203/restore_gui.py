@@ -51,6 +51,7 @@ class RestoreDialog(QDialog):
         self.source = source
         self.port, self.sim = port, sim
         self.worker = None
+        self.processing_capture = False
         self.target = None
         self.approved_steps = None
         self.safety_path = None
@@ -137,7 +138,7 @@ class RestoreDialog(QDialog):
         return True
 
     def select(self):
-        if self.worker is not None or self.source is None:
+        if self.worker is not None or self.processing_capture or self.source is None:
             return
         self.apply_button.setEnabled(False)
         self.approved_steps = None
@@ -161,23 +162,39 @@ class RestoreDialog(QDialog):
     def worker_done(self):
         self.worker.deleteLater()
         self.worker = None
-        self.source_button.setEnabled(True)
-        self.choose.setEnabled(self.source is not None)
-        self.apply_button.setEnabled(bool(self.approved_steps))
+        self.refresh_actions()
+
+    def refresh_actions(self):
+        idle = self.worker is None and not self.processing_capture
+        self.source_button.setEnabled(idle)
+        self.choose.setEnabled(idle and self.source is not None)
+        self.apply_button.setEnabled(idle and bool(self.approved_steps))
 
     def capture_done(self, result, detail):
-        if result is None:
-            self.status.setText(self.tr2("Luku epäonnistui: ","Read failed: ")+detail)
-            return
-        self.target = result
-        self.safety_path = detail
-        if self.open_target(detail):
-            report = preview(self.source,result)
-            if report["status"] == "preview_only" and report["steps"]:
-                self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
+        # QMessageBox runs a nested Qt event loop. finished can arrive
+        # while the user is still answering the compatibility questions.
+        self.processing_capture = True
+        self.approved_steps = None
+        self.refresh_actions()
+        try:
+            if result is None:
+                self.status.setText(self.tr2("Luku epäonnistui: ","Read failed: ")+detail)
+                return
+            self.target = result
+            self.safety_path = detail
+            if self.open_target(detail):
+                report = preview(self.source,result)
+                if report["status"] == "preview_only" and report["steps"]:
+                    self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
+        except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
+            self.approved_steps = None
+            self.status.setText(self.tr2("Suunnitelma hylätty: ","Preview rejected: ")+str(exc))
+        finally:
+            self.processing_capture = False
+            self.refresh_actions()
 
     def apply_restore(self):
-        if self.worker is not None or not self.approved_steps:
+        if self.worker is not None or self.processing_capture or not self.approved_steps:
             return
         confirmation = None
         if self.sim is None:
@@ -200,11 +217,11 @@ class RestoreDialog(QDialog):
         self.clear_preview()
 
     def reject(self):
-        if self.worker is None:
+        if self.worker is None and not self.processing_capture:
             super().reject()
 
     def closeEvent(self,event):
-        if self.worker is not None:
+        if self.worker is not None or self.processing_capture:
             event.ignore()
         else:
             super().closeEvent(event)
