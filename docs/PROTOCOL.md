@@ -227,3 +227,17 @@ Within the R1 heating pump menu, changing L2 valve from regulate to closed chang
 ### R2 pump and electric heater LCD checkpoints (2026-11-29)
 
 Both new 72-ID captures passed record SHA-256, frame length, SUM8, ID echo and payload correspondence checks (288 TX/RX frames). Relative to R2 weekly time control (01), selecting Pumppu / Varapumppu (backup pump) changed ID44[9] 01 -> 03. Selecting Sähköv. ohjaus (electric resistance heater control) then changed ID44[9] 03 -> 08, with R1 remaining 05. ID45[1] also changed 07 -> 17 (R2 commanded-state bit). Other differences were in clock/timestamp and live measurement blocks. Thus 03 is established for the backup-pump selection, not necessarily every pump subtype. Operator reports two further pump choices: LV pumppu (DHW pump), Vuorottelup (alternating pump). Electric heater menu shows Sähköv. ON 50 and Eroalue 5; candidate offsets ID14[27]=32 hex and ID14[28]=05 are not yet independently verified. Change each LCD setting separately to establish mapping. No serial-write authorization for these R2 or L2 options; experiments only on isolated controller with loads disconnected. Return R2 to unused and L2 summer valve to regulate for migration.
+
+### 2026-11-29 — R2 subtype and heater parameters (LCD evidence, firmware 2.15)
+
+Four 72-ID checkpoints passed SHA-256, frame length, SUM8, echo and payload validation (576 TX/RX frames), compared against the preceding electric-heater capture. Offsets below are zero-based payload offsets.
+
+| ID | Offset | Field | Observed values |
+|---|---:|---|---|
+| 14 | 18 | L2 valve during R1 summer stop | 0 regulate, 1 close |
+| 14 | 27 | R2 electric heater start threshold (°C) | 50 -> 60 (32 -> 3C hex) |
+| 14 | 28 | R2 electric heater hysteresis (°C) | 5 -> 8 |
+| 44 | 9 | R2 mode | 00 unused, 01 weekly time, 03 pump, 04 coupled motor, 08 electric heater |
+| 47 | 5 | R2 pump subtype (when mode 03) | 00 backup, 01 DHW, 02 alternating |
+
+Each heater setting changed exactly its own byte among restore blocks. The pump subtype is independent of the main R2 code; DHW and alternating pump both had mode Auto on LCD and ID59 payload 00000000. Auto/On/Off encoding is not independently confirmed for these pump subtypes; do not treat operational overrides as portable configuration. R2 relay commanded state changed when alternating pump was selected (ID45[1] 17 -> 07). R1 code stayed 05. Heater settings remained stored when selecting pump control. All four new persistent fields are now included in the 87-field read-only registry and metadata, not authorized for serial writes by this change. Code 08 has different meanings for R1 and R2. No private captures committed. Before migration, return R2 heater values to 50/5, pump subtype to backup, R2 to unused and L2 summer valve to regulate through LCD (loads disconnected); keep R1 heating pump, threshold 25, L1 regulate. Verify baseline and investigate Starttitoiminta separately.
