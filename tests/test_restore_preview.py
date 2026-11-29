@@ -38,3 +38,30 @@ class PreviewTests(unittest.TestCase):
         bad["complete"] = False
         with self.assertRaises(ValueError):
             preview(self.snap,bad)
+
+
+    def test_restore_progress_tracks_wire_transaction(self):
+        from tempfile import TemporaryDirectory
+        from ouman_eh203.backup import acquire
+        from ouman_eh203.simulator import SimulatedSerial
+        from ouman_eh203.restore import plan, execute_simulated
+        sim = SimulatedSerial.from_snapshot(self.snap)
+        desired = SimulatedSerial.from_snapshot(self.snap)
+        data = bytearray(desired.blocks[16])
+        data[6] = 70
+        desired.blocks[16] = bytes(data)
+        with TemporaryDirectory() as tmp:
+            source = acquire(desired, Path(tmp)/'source.json', 0,
+                             progress=lambda *_: None)
+            steps = plan(source, self.snap)
+            self.assertEqual([p for p,_,_ in steps], [16])
+            events = []
+            execute_simulated(sim, source, steps, [],
+                journal_path=Path(tmp)/'journal.json',
+                progress=lambda *args: events.append(args))
+            self.assertEqual(events, [
+                ('check',0,1,0),('check_step',1,1,16),('write',1,1,16),
+                ('settle',1,1,16),('readback',1,1,16),('verified',1,1,16),
+                ('final_check',1,1,0),('complete',1,1,0)])
+            self.assertEqual(sim.blocks[16], bytes(data))
+            self.assertEqual(len([tx for tx in sim.writes if tx[1]==0x82]),1)
