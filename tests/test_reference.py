@@ -14,7 +14,7 @@ class ReferenceTests(unittest.TestCase):
 
     def test_reference(self):
         r=factory_reference(self.snapshot)
-        self.assertEqual(len(r['fields']),83)
+        self.assertEqual(len(r['fields']),87)
         self.assertEqual(r['source_records_sha256'],REFERENCE_SHA256)
         self.assertEqual(r['firmware'],'2.15')
         self.assertTrue(r['read_only'])
