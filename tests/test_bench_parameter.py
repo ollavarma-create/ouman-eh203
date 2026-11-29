@@ -18,8 +18,8 @@ class BenchWire(SimulatedSerial):
         self.write_fault = None
 
     def apply(self, pid, data):
-        allowed = {12: {3, 4, 5, 7, 14, 27}, 13: {1, 2},
-                   14: {3, 4, 5, 9, 23}, 16: {1, 2}}
+        allowed = {12: {3, 4, 5, 7, 14, 26, 27}, 13: {1, 2},
+                   14: {3, 4, 5, 9, 23}, 16: {1, 2, 6}}
         old = self.blocks[pid]
         if len(data) != len(old) or not set(i for i, (a, b) in enumerate(zip(old, data))
                                            if a != b) <= allowed.get(pid, set()):
@@ -406,3 +406,34 @@ class BenchParameterTests(unittest.TestCase):
         before = dict(draft_preview(self.snapshot, {}).before)
         with self.assertRaisesRegex(ValueError, 'Source parallel shift mirror mismatch'):
             propose(source, 12, before)
+
+
+    def test_exact_l1_alarm_probe(self):
+        p = preview(self.snapshot, 'l1_deviation_alarm', 27)
+        before, after = dict(p.before), dict(p.after)
+        self.assertEqual(p.old, 25)
+        self.assertEqual(after[12], before[12][:26]+bytes([27])+before[12][27:])
+        self.allowed_writes = 1
+        self.assertTrue(self.apply(p))
+        self.assertEqual(load(self.journal)['observed'], load(self.journal)['expected'])
+
+    def test_exact_dhw_alarm_probe(self):
+        p = preview(self.snapshot, 'dhw_high_alarm', 70)
+        before, after = dict(p.before), dict(p.after)
+        self.assertEqual(p.old, 65)
+        self.assertEqual(after[16], before[16][:6]+bytes([70])+before[16][7:])
+        self.allowed_writes = 1
+        self.assertTrue(self.apply(p))
+        self.assertEqual(load(self.journal)['observed'], load(self.journal)['expected'])
+
+    def test_alarm_probes_reject_other_transitions_and_dhw_boost(self):
+        for key, value in (('l1_deviation_alarm', 26), ('dhw_high_alarm', 72)):
+            with self.assertRaises(ValueError):
+                preview(self.snapshot, key, value)
+        b = bytearray(self.sim.blocks[16])
+        b[4] = 5
+        self.sim.blocks[16] = bytes(b)
+        with self.assertRaisesRegex(ValueError, 'dependency'):
+            preview(self.capture(), 'dhw_high_alarm', 70)
+        with self.assertRaises(ValueError):
+            draft_preview(self.snapshot, {'l1_deviation_alarm': 27})
