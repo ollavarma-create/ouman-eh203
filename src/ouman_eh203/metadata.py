@@ -189,8 +189,19 @@ for key in ('r1_burner_threshold','r1_burner_hysteresis'):
     PARAMETERS[key]['dependencies']=dict(mode='burner control',measurement=10)
 PARAMETERS['r1_burner_hysteresis']['description']=dict(fi='Poltin pysähtyy käynnistysrajan ja hystereesin summassa.',
     en='Burner stops at the start threshold plus hysteresis.')
-PARAMETERS['valve_center_close'].update(label=dict(fi='Venttiilin keskisulku (alustava)',en='Valve center close (provisional)'),
-    documentation_status='unresolved')
+# Physically mapped through individual LCD changes on firmware 2.15.
+_add('pump_summer_threshold','Pumpun kesäpysäytyksen ulkolämpötilaraja','Pump summer stop outdoor threshold',
+     'Ulkol. raja',None,26,None,19)
+_add('l1_summer_valve_close','L1 venttiilin kesäpysäytystila','H1 valve during summer stop',
+     'L1 Vent. sääd. / kiin',None,26,[0,1],1)
+for key in ('pump_summer_threshold','l1_summer_valve_close'):
+    PARAMETERS[key].update(access_level='service',
+        dependencies=dict(r1_config=5),
+        menu_path=dict(fi=['Huoltotila','Rele1 ohjausval','Lämm. pumppu'],
+                       en=['Mainten. mode','Relay1 control','Heating pump']))
+PARAMETERS['l1_summer_valve_close']['choices']={
+    0:dict(fi='Säätö',en='Regulate'),1:dict(fi='Kiinni',en='Closed')}
+PARAMETERS['r1_config']['choices']={5:dict(fi='Lämmityspumppu',en='Heating pump')}
 
 def get_metadata(key):
     """Return a detached metadata record; unknown keys raise KeyError."""
