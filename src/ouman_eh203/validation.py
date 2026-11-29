@@ -177,8 +177,13 @@ def propose(source, pid, before):
             if modified[2]!=old[2] and (before[43]!=b'\x04\x00' or before[17][17]!=2 or old[2]!=0 or modified[2]!=10):
                 raise ValueError('Energy pulse transition outside tested bench proposal')
             pair = tuple(modified[9:11])
-            if pair[0] not in (0,1,4) or pair[1] not in (0,1,4,6,7,8) or ((pair[0]==4)!=(pair[1]==4)):
+            # Preserve the physically verified existing pump mode without
+            # authorizing any new transition into or out of mode 5.
+            existing_pump = pair == tuple(old[9:11]) == (0,5) and bytes(modified)==old
+            if not existing_pump and (pair[0] not in (0,1,4) or pair[1] not in (0,1,4,6,7,8) or ((pair[0]==4)!=(pair[1]==4))):
                 raise ValueError('Unsupported coupled relay configuration')
+            if old[10]==5 and not existing_pump:
+                raise ValueError('Pump mode changes require separate dependency validation')
             if pair[1]==8 and old[10]!=8:
                 raise ValueError('Burner mode requires separate dependency validation')
         if pid == 47 and not modified[3] <= modified[2] <= modified[1] <= modified[0]:
