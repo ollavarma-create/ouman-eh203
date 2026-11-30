@@ -82,7 +82,7 @@ class ExpandedEditorTests(unittest.TestCase):
         self.assertEqual(load(self.directory/'journal.json')['status'],'complete')
 
 
-    def test_gui_inventory_filter_and_read_only_firmware(self):
+    def test_gui_inventory_filter_and_experimental_firmware(self):
         import os
         os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
         try:
@@ -111,14 +111,62 @@ class ExpandedEditorTests(unittest.TestCase):
             identity=bytearray(self.sim.blocks[1])
             identity[8]=216
             self.sim.blocks[1]=bytes(identity)
-            other=acquire(self.sim,self.directory/'fw216.json',0,quick=True)
+            other=acquire(self.sim,self.directory/'fw216.json',0,progress=lambda *_:None)
             dialog.set_snapshot(other)
-            self.assertFalse(dialog.pencils['dhw_high_alarm'].isEnabled())
+            self.assertTrue(dialog.pencils['dhw_high_alarm'].isEnabled())
             self.assertFalse(dialog.apply_button.isEnabled())
-            self.assertIn('vain luku',dialog.validation.text())
+            self.assertIn('ei ole varmennettu',dialog.validation.text())
+            with patch('ouman_eh203.bench_parameter_gui.QInputDialog.getText',return_value=('70',True)):
+                dialog.edit('dhw_high_alarm')
+            self.assertTrue(dialog.apply_button.isEnabled())
+            self.assertTrue(dialog.approved.experimental_firmware)
+            with patch('ouman_eh203.bench_parameter_gui.QInputDialog.getText',return_value=('BENCH',True)),patch.object(dialog,'start') as start:
+                dialog.commit()
+                start.assert_not_called()
+            dialog.discard()
         finally:
             dialog.close()
             dialog.deleteLater()
+
+
+    def test_unverified_firmware_requires_full_layout_and_one_change(self):
+        from ouman_eh203.bench_parameter import execute_draft
+        self.set_firmware(217)
+        quick=acquire(self.sim,self.directory/'quick.json',0,quick=True,progress=lambda *_:None)
+        with self.assertRaisesRegex(ValueError,'Full discovery'):
+            expanded_draft_preview(quick,{'dhw_high_alarm':70},experimental_firmware=True)
+        full=acquire(self.sim,self.directory/'full.json',0,progress=lambda *_:None)
+        with self.assertRaises(ValueError):
+            expanded_draft_preview(full,{'dhw_high_alarm':70})
+        with self.assertRaisesRegex(ValueError,'one parameter'):
+            expanded_draft_preview(full,{'dhw_high_alarm':70,'l1_room_setpoint':22},experimental_firmware=True)
+        approved=expanded_draft_preview(full,{'dhw_high_alarm':70},experimental_firmware=True)
+        with patch('ouman_eh203.bench_parameter.open_serial') as port:
+            with self.assertRaisesRegex(ValueError,'BENCH EXPERIMENTAL'):
+                execute_draft('/dev/test',full,approved,self.directory/'safe.json',
+                              self.directory/'journal.json',confirmation='BENCH')
+            port.assert_not_called()
+        with patch('ouman_eh203.backup.time.sleep'):
+            result=_apply_draft(self.sim,approved,self.directory/'safe.json',
+                self.directory/'journal.json',settle=lambda:None)
+        self.assertEqual(len(result['records']),256)
+        self.assertEqual(bytes.fromhex(result['records']['16']['data'])[6],70)
+        journal=load(self.directory/'journal.json')
+        self.assertTrue(journal['experimental_firmware'])
+        self.assertEqual(journal['safety_profile'],'full-discovery')
+        self.assertEqual(journal['status'],'complete')
+
+    def test_unverified_firmware_with_different_layout_is_rejected(self):
+        self.set_firmware(217)
+        self.sim.blocks[16]=self.sim.blocks[16][:-1]
+        full=acquire(self.sim,self.directory/'changed-layout.json',0,progress=lambda *_:None)
+        with self.assertRaisesRegex(ValueError,'ID/length mismatch'):
+            expanded_draft_preview(full,{'dhw_high_alarm':70},experimental_firmware=True)
+
+    def set_firmware(self,value):
+        identity=bytearray(self.sim.blocks[1])
+        identity[8]=value
+        self.sim.blocks[1]=bytes(identity)
 
 
 if __name__=='__main__':
