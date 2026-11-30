@@ -87,6 +87,23 @@ class CurveWriteTests(unittest.TestCase):
         self.assertEqual(load(self.directory/'journal.json')['status'],'not_applied')
         self.assertEqual([tx[4] for tx in self.sim.writes if tx[1]==0x82],[65])
 
+    def test_experimental_firmware_requires_full_capture_and_one_coordinate(self):
+        identity=bytearray(self.sim.blocks[1])
+        identity[8]=216
+        self.sim.blocks[1]=bytes(identity)
+        full=acquire(self.sim,self.directory/'fw216.json',0,progress=lambda *_:None)
+        points=list(decode_curve(self.sim.blocks[65]).active)
+        x,y=points[1]
+        points[1]=(x,y-1)
+        approved=curve_draft_preview(full,65,points,experimental_firmware=True)
+        self.assertTrue(approved.experimental_firmware)
+        self.assertEqual(len(approved.changes),1)
+        self.assertEqual(len(approved.steps),1)
+        x,y=points[2]
+        points[2]=(x,y-1)
+        with self.assertRaisesRegex(ValueError,'one parameter'):
+            curve_draft_preview(full,65,points,experimental_firmware=True)
+
     def test_qt_draft_and_settings_preview(self):
         os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
         try:
