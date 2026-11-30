@@ -1,5 +1,5 @@
 """Read-only inspection of verified captures."""
-from .backup import load, known_fields, compare, firmware_version
+from .backup import load, known_fields, compare, firmware_version, inspection_fields, inspection_profile, firmware_warning
 from .metadata import PARAMETERS
 from PySide6.QtWidgets import (QCheckBox,QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,
     QLineEdit,QFileDialog,QTableWidget,QTableWidgetItem,QAbstractItemView,QTabWidget,QHeaderView,
@@ -84,13 +84,15 @@ class OfflinePage(QWidget):
             snapshot = load(path)
             if snapshot.get("schema") == "ouman.eh203.scenario.v1":
                 raise ValueError(self.tr2("Simulaatiotiedosto; avaa simulaattoritilassa.","Simulation file; open in simulator mode."))
-            fields = known_fields(snapshot, read_only_profile=True)["fields"]
+            fields = inspection_fields(snapshot)
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.populate()
             self.status.setText(self.tr2("Varmuuskopiota ei hyväksytty: ","Backup rejected: ")+str(exc))
             return False
         self.snapshot,self.fields,self.path = snapshot,fields,str(path)
         self.populate()
+        if not fields:
+            self.tabs.setCurrentIndex(1)
         return True
 
     def open_restore(self):
@@ -109,15 +111,15 @@ class OfflinePage(QWidget):
             if self.snapshot is None:
                 raise ValueError("No baseline")
             second = load(path)
-            report = compare(self.snapshot,second,read_only_profile=True)
-            fields = known_fields(second,read_only_profile=True)["fields"]
+            report = compare(self.snapshot,second,inspection=True)
+            fields = inspection_fields(second)
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.populate_comparison()
             self.comparison_status.setText(self.tr2("Vertailu hylätty: ","Comparison rejected: ")+str(exc))
             return False
         self.second,self.report,self.second_path = fields,report,str(path)
         self.populate_comparison()
-        self.tabs.setCurrentIndex(2)
+        self.tabs.setCurrentIndex(2 if report["known_fields_compared"] else 3)
         return True
 
     def populate_comparison(self):
@@ -133,8 +135,10 @@ class OfflinePage(QWidget):
         self.comparison_status.clear()
         if self.report is not None:
             changes = self.report["known_field_changes"]
-            self.diff.setRowCount(len(self.fields))
-            for row,(key,field) in enumerate(sorted(self.fields.items())):
+            common = sorted(set(self.fields) & set(self.second))
+            self.diff.setRowCount(len(common))
+            for row,key in enumerate(common):
+                field = self.fields[key]
                 changed = key in changes
                 values = (PARAMETERS[key]["label"].get(self.lang) or key,field["value"],self.second[key]["value"],field["unit"],self.tr2("Muuttunut","Changed") if changed else self.tr2("Sama","Same"),key)
                 for col,value in enumerate(values):
@@ -153,7 +157,7 @@ class OfflinePage(QWidget):
                     self.tr2("Tuntematon / tarkistettava","Unknown / review required"))
                 for col,value in enumerate((pid,entry["before_status"],entry["after_status"],"—" if offsets is None else ", ".join(map(str,offsets)),category)):
                     self.raw_diff.setItem(row,col,QTableWidgetItem(str(value)))
-            self.comparison_status.setText(self.tr2("Toinen: ","Second: ")+self.second_path+" · "+self.tr2("Muuttuneet asetukset: ","Changed settings: ")+str(len(changes))+"/"+str(len(self.fields))+" · "+self.tr2("Raakalohkojen erot: ","Raw block differences: ")+str(len(raw))+"\n"+self.tr2("Tunnettujen asetusten yhtäläisyys ei takaa koko konfiguraation yhtäläisyyttä.","Known settings equality does not prove complete configuration equality."))
+            self.comparison_status.setText(self.tr2("Toinen: ","Second: ")+self.second_path+" · "+self.tr2("Muuttuneet asetukset: ","Changed settings: ")+str(len(changes))+"/"+str(self.report["known_fields_compared"])+" · "+self.tr2("Raakalohkojen erot: ","Raw block differences: ")+str(len(raw))+"\n"+self.tr2("Tunnettujen asetusten yhtäläisyys ei takaa koko konfiguraation yhtäläisyyttä.","Known settings equality does not prove complete configuration equality."))
             identity = self.tr2("Firmware: ","Firmware: ")+self.report['first_firmware']+" → "+self.report['second_firmware']
             identity += " · "+(self.tr2("Sama säädin","Same controller") if self.report['same_device'] else self.tr2("Eri säädin","Different controller"))
             if not self.report['same_firmware']:
@@ -181,7 +185,7 @@ class OfflinePage(QWidget):
         self.simulation = sim
         self.snapshot = source
         self.path = str(path)
-        self.fields = known_fields(source)['fields']
+        self.fields = known_fields(source, read_only_profile=True)['fields']
         from .registry import FIELDS
         from decimal import Decimal
         for key,pid,offset,width,signed,factor,unit in FIELDS:
@@ -207,7 +211,7 @@ class OfflinePage(QWidget):
                 item.setToolTip(key+" | "+str(meta.get("documentation_status","")))
                 self.table.setItem(row,col,item)
         self.mark_editable()
-        self.report_button.setEnabled(self.snapshot is not None and self.simulation is None)
+        self.report_button.setEnabled(bool(self.fields) and self.simulation is None)
         records = self.snapshot["records"] if self.snapshot else {}
         self.raw.setColumnCount(4)
         self.raw.setHorizontalHeaderLabels(["ID",self.tr2("Tila","Status"),self.tr2("Data (hex)","Data (hex)"),"RX (hex)"])
@@ -220,6 +224,15 @@ class OfflinePage(QWidget):
                 self.raw.setItem(row,col,QTableWidgetItem(str(value)))
         self.status.setText(self.tr2("Ei avattua varmuuskopiota","No backup loaded") if not self.snapshot else
             self.tr2("Varmennettu offline-kaappaus","Verified offline capture")+" · EH-203 / "+firmware_version(self.snapshot)+" · "+str(self.snapshot.get("created_at",""))+" · "+self.path)
+        if self.snapshot is not None and self.simulation is None:
+            profile = inspection_profile(self.snapshot)
+            if profile == "legacy":
+                self.status.setText(self.status.text()+" · "+self.tr2("Alustavat kentät, tarkista LCD; vain luku","Provisional fields, check LCD; read only"))
+            elif profile == "raw":
+                self.status.setText(self.status.text()+" · "+self.tr2("Tuntematon profiili; vain raakadata","Unknown profile; raw data only"))
+            warning = firmware_warning(firmware_version(self.snapshot), self.lang == "fi")
+            if warning:
+                self.status.setText(self.status.text()+"\n"+warning)
         if self.simulation is not None:
             self.status.setText(self.tr2("Simulaattorin nykyiset asetukset – ei laitevarmuuskopio","Current simulator settings – not a device backup"))
         self.populate_comparison()

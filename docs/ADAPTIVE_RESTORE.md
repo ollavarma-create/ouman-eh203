@@ -3,11 +3,11 @@
 The desktop restore dialog uses the adaptive planner. The existing strict
 CLI planner remains available for regression and research.
 
-- Compare validated source and target captures. Source 2.15/2.16 and
-  isolated target 2.15 remain the supported layout/write-evidence scope.
-  Different serial numbers and known source firmware differences require
-  acknowledgement, not matching identity. The actual target identity is
-  checked during the transaction.
+- Compare structurally validated full source and target captures. Both must
+  match the modern ID/length layout. 2.15 remains the bench-tested write
+  baseline; other versions require explicit experimental acknowledgement,
+  even when the version numbers match. Different serial numbers require
+  acknowledgement. The actual target identity is checked during the transaction.
 - Plan independent blocks even if another block cannot be restored.
   For selected scalar blocks, retry **planning**, not transmission, with
   individual permitted fields. Unknown bytes are preserved. Coupled
@@ -28,7 +28,7 @@ CLI planner remains available for regression and research.
   This is not a full configuration equality or commissioning certificate.
 - The full safety capture, isolated BENCH confirmation, journaling and
   target revalidation remain mandatory in the GUI. No direct ID17 writes
-  or production writes. Firmware 2.16 as a write target is not authorized.
+  or production writes. Untested target firmware is experimental, not physically validated.
 
 ## Acceptance
 
@@ -62,8 +62,8 @@ This is isolated 2.15 target acceptance of this configuration, not
 general production write or all-firmware acceptance. Private captures
 and journals remain local.
 
-The offline GUI and installed backup CLI now compare supported
-2.15/2.16 read profiles across controller identities, comparing raw
-field values rather than confidence metadata. The CLI --same-device
+The offline GUI and installed backup CLI now compare structurally verified
+captures across controller identities and versions, comparing shared mapped
+raw field values rather than confidence metadata. The CLI --same-device
 option and strict compare API preserve the prior bench evidence guard.
 The new comparison regression tests are pending local execution.

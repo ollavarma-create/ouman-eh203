@@ -8,6 +8,7 @@ def smoke_test(destination):
     from PySide6.QtCore import QSettings
     from PySide6.QtGui import QPdfWriter, QPainter
     from PySide6.QtWidgets import QApplication
+    from ouman_eh203 import __version__
     from ouman_eh203.gui import Window, probe
     from ouman_eh203.backup import atomic_json, load
     from ouman_eh203.manuals import ManualManager, manual_tls_context
@@ -25,6 +26,8 @@ def smoke_test(destination):
     with TemporaryDirectory() as directory:
         root = Path(directory)
         window = Window(QSettings(str(root / 'test.ini'), QSettings.Format.IniFormat))
+        if __version__ not in window.windowTitle():
+            raise RuntimeError('Application version missing from window title')
         window.show()
         app.processEvents()
         if window.mode.currentData() != 'serial' or window.session is not None:
@@ -65,7 +68,7 @@ def smoke_test(destination):
             dialog.deleteLater()
         window.close()
         app.processEvents()
-    atomic_json(destination, {'status': 'ok', 'hardware': False,
+    atomic_json(destination, {'status': 'ok', 'hardware': False, 'version': __version__,
                               'checks': ['startup','demo','curve','language','atomic_save','pdf','dialogs','https_trust_store']})
     return 0
 

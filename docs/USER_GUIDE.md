@@ -2,7 +2,7 @@
 
 [Suomeksi](KAYTTOOHJE.md) · [Project README](../README.md) · [Alpha testing](ALPHA_TESTING.md)
 
-Version 0.1.0a1 is an independent desktop alpha for the Ouman EH-203. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
+Version 0.1.0a2 is an independent desktop alpha for the Ouman EH-203. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
 
 ## 1. Installation and connection
 
@@ -22,7 +22,7 @@ Choose Finnish (fi) or English (en). No connection is automatically opened on la
 | --- | --- |
 | Serial port | Default; connects to a physical controller only when you initiate an operation |
 | Default simulator | Built-in demonstration, monitoring only; no settings write target |
-| Backup simulator | Load a supported 2.15 backup or scenario; changes affect only a local simulated controller |
+| Backup simulator | Load a matching modern-layout backup or scenario; changes affect only a local simulated controller |
 
 For a first trial without hardware, choose Default simulator and Start monitoring. Check the Monitoring and Heating curves tabs, then Stop monitoring. The disabled settings/curve write actions in this mode are intentional.
 
@@ -38,7 +38,7 @@ The Heating curves tab shows live curve data and available measured/target marke
 
 In Configuration, choose Take backup and select a new JSON file. The full capture reads all 256 IDs (0–255). On the observed 2.15/2.16 layout, 72 are accepted and 184 rejected; rejection of unused IDs is expected. The capture checks frames and integrity. An incomplete or invalid capture is not a verified backup.
 
-Use Open backup to inspect the named settings and raw data. Compare with backup compares supported 2.15/2.16 captures even across serial numbers. Settings differences show mapped values; raw data differences can include clocks, live readings, identity and unknown data. Zero known-setting differences does not mean complete configuration equality. Print / export settings can be used to retain a human-readable record.
+Use Open backup to inspect the named settings and raw data. Compare with backup compares structurally verified captures even across firmware versions and serial numbers; unknown layouts are raw-only. Settings differences show mapped values; raw data differences can include clocks, live readings, identity and unknown data. Zero known-setting differences does not mean complete configuration equality. Print / export settings can be used to retain a human-readable record.
 
 Keep a separate copy of the original JSON and record installation-specific wiring, modes, schedules and GSM/SMS settings manually. Do not factory-reset a working installation just to test restoration.
 
@@ -65,17 +65,17 @@ Writing supports existing five-point mode on both circuits, one circuit per tran
 | 2.15 five-point curves; L1 room setpoint; DHW setpoint; L1/L2 parallel shift | Normal button confirmation with site-limit and operation warning |
 | Other permitted scalar edits including PID, alarms, relays/pumps; mixed drafts containing them | Isolated target with loads disconnected; type BENCH |
 | Unverified firmware edit | Full matching layout; one changed parameter/coordinate per trial; isolated target; type BENCH EXPERIMENTAL |
-| Adaptive restore | Isolated 2.15 target with loads disconnected; type BENCH |
+| Adaptive restore | Isolated target with matching modern layout and loads disconnected; type BENCH; confirm untested firmware |
 
 The normal confirmation path is a limited alpha policy based on isolated bench write evidence, **not certification for use under load**. Check the actual installation and manufacturer limits, including floor-heating temperature limits and DHW scald prevention. For alpha experiments use an isolated spare; never bypass safety controls. If unsure, use read-only monitoring and the controller's own interface.
 
-Firmware 2.16 is supported for backup inspection/comparison and as a restore source, not a validated write target. Experimental editing of other firmware requires the same accepted IDs and exact payload lengths in a full discovery capture. This does not prove equal semantics. A layout mismatch blocks editing. Restore target policy remains 2.15.
+Firmware is informational, not an allowlist. Untested versions display a warning that operation may be unstable. Experimental editing requires the same accepted IDs and exact payload lengths in a full discovery capture. This does not prove equal semantics. A layout mismatch blocks writes. The legacy layout observed on 1.43 supports provisional read-only settings and three-point curves.
 
 ## 7. Restoring settings
 
 Use an isolated spare with loads disconnected. Prepare the sensor/installation configuration using the controller's own menus and manufacturer instructions. Open Configuration → Restore plan, select the source JSON, read the target's current settings and review the plan. A separate safety backup is saved. Accept device/firmware differences only after verifying the intended target.
 
-Supported source firmware: 2.15 and 2.16; target: 2.15. The adaptive planner restores independently supported settings even if some cannot be written. Review the final report and technical details. “Partial” may mean all 87 known settings match but an installation-dependent item, such as measurement routing, still requires manual attention. Never blindly copy routing, identity or unknown bytes. GSM/SMS recovery is incomplete. Check the LCD, sensors, circuit modes, schedules and all manual items before commissioning.
+Source and target must have matching complete modern layouts; explicit experimental confirmation is required outside the 2.15 baseline. The adaptive planner restores independently supported settings even if some cannot be written. Review the final report and technical details. “Partial” may mean all 87 known settings match but an installation-dependent item, such as measurement routing, still requires manual attention. Never blindly copy routing, identity or unknown bytes. GSM/SMS recovery is incomplete. Check the LCD, sensors, circuit modes, schedules and all manual items before commissioning.
 
 A successful readback verifies the observed state at that time, not persistence or physical operation. On an isolated spare, verify persistence with a controlled restart and fresh backup, then compare. Never interrupt an active write.
 

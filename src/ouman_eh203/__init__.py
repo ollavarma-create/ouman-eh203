@@ -1,1 +1,3 @@
-"""EH-203 core engine, experimental firmware 2.15 support."""
+"""EH-203 desktop manager and protocol engine."""
+
+__version__ = "0.1.0a2"

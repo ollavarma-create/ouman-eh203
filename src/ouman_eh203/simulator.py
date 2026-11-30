@@ -16,17 +16,17 @@ class SimulatedSerial:
 
     @classmethod
     def from_snapshot(cls, snapshot):
-        from .backup import verify_file
-        verify_file(snapshot)
+        from .backup import verify_read_profile
+        verify_read_profile(snapshot)
         sim = cls({int(k): bytes.fromhex(v['data']) for k,v in snapshot['records'].items() if v['status']=='accepted'})
         sim.factory = None
         return sim
 
     @classmethod
     def from_backups(cls, original, factory):
-        from .backup import verify_file
-        verify_file(original)
-        verify_file(factory)
+        from .backup import verify_read_profile
+        verify_read_profile(original)
+        verify_read_profile(factory)
         def blocks(obj):
             return {int(k): bytes.fromhex(v['data']) for k,v in obj['records'].items() if v['status']=='accepted'}
         initial, defaults = blocks(original), blocks(factory)

@@ -1,11 +1,11 @@
 """Portable offline scenarios; never accepted as physical backups."""
-from .backup import verify_file, digest, utc
+from .backup import verify_read_profile, digest, utc
 from .simulator import SimulatedSerial
 
 SCHEMA = 'ouman.eh203.scenario.v1'
 
 def encode(source, sim):
-    verify_file(source)
+    verify_read_profile(source)
     if type(sim) is not SimulatedSerial:
         raise ValueError('Simulator required')
     original = SimulatedSerial.from_snapshot(source).blocks

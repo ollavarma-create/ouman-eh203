@@ -4,7 +4,7 @@ from threading import Event
 from .protocol import request, classify
 from .transport import open_serial, exchange
 from .simulator import SimulatedSerial
-from .curves import decode_curve
+from .curves import decode_curve, decode_legacy_curve
 
 POLL_IDS = (18, 20, 21, 15, 16, 42, 45, 51, 13, 17, 27, 23, 24, 25, 26, 33, 65, 66)
 ACTIVE_KEYS = {18, 20, 21, "l1_target", "dhw_target", "dhw_valve",
@@ -72,14 +72,35 @@ class OperationManager:
             return
         ser = self.factory() if self.factory else (demo_serial() if self.simulated else open_serial(self.port))
         try:
-            identity(read_block(ser, 1).hex(" "))
+            ident = read_block(ser, 1)
+            identity(ident.hex(" "))
+            legacy_candidate = len(ident) >= 9 and ident[4:7] == b'203'
             while not self.stop_event.is_set():
                 routing = None
                 for pid in POLL_IDS:
                     if self.stop_event.is_set():
                         break
                     try:
-                        data = read_block(ser, pid)
+                        if pid in (65, 66):
+                            status, data, error = classify(exchange(ser, request(pid)), pid)
+                            if status == 'rejected':
+                                curve = None
+                                if legacy_candidate:
+                                    fallback = 12 if pid == 65 else 14
+                                    state, payload, fault = classify(exchange(ser, request(fallback)), fallback)
+                                    if state == 'invalid':
+                                        raise ValueError(f'ID {fallback}: {fault}')
+                                    if state == 'accepted':
+                                        try:
+                                            curve = decode_legacy_curve(payload)
+                                        except ValueError:
+                                            pass
+                                sample(pid, curve, datetime.now(timezone.utc).isoformat())
+                                continue
+                            if status != 'accepted' or not data:
+                                raise ValueError(f'ID {pid}: {error or status}')
+                        else:
+                            data = read_block(ser, pid)
                     except ValueError:
                         if not self.snapshot:
                             raise

@@ -5,9 +5,12 @@ from dataclasses import dataclass
 class HeatingCurve:
     mode: int
     stored: tuple
+    provisional: bool = False
 
     @property
     def active(self):
+        if self.mode == 1 and len(self.stored) == 3:
+            return self.stored
         if self.mode == 1:
             return ((-20, self.stored[0][1]), (0, self.stored[2][1]), (20, self.stored[4][1]))
         return self.stored
@@ -20,3 +23,10 @@ def decode_curve(data):
     if any(a[0] >= b[0] for a, b in zip(curve.active, curve.active[1:])):
         raise ValueError("Non-increasing active curve coordinates")
     return curve
+
+
+def decode_legacy_curve(data):
+    """Candidate three-point layout from 1.43 IDs 12/14; no write authorization."""
+    if len(data) != 31 or not all(5 <= y <= 120 for y in data[:3]):
+        raise ValueError("Unsupported legacy curve block")
+    return HeatingCurve(1, tuple(zip((-20, 0, 20), data[:3])), provisional=True)

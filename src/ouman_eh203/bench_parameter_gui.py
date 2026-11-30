@@ -7,7 +7,7 @@ from PySide6.QtCore import QThread, Signal, QStandardPaths
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QPushButton, QInputDialog, QTableWidget, QTableWidgetItem,
     QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
-from .backup import acquire, verify_read_profile, known_fields, firmware_version
+from .backup import acquire, inspection_profile, inspection_fields, firmware_version, firmware_warning
 from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_limits,
     PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft)
 from .metadata import PARAMETERS
@@ -32,7 +32,7 @@ class BenchWorker(QThread):
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
                     result = acquire(ser, self.path, 0.05, progress=self.progress.emit, settings_profile=True)
-                verify_read_profile(result, allow_unknown_firmware=True)
+                inspection_profile(result)
                 self.outcome.emit(result, str(self.path))
             else:
                 result = execute_draft(self.port, self.snapshot, self.approved,
@@ -230,8 +230,8 @@ class BenchParameterDialog(QDialog):
         if self.snapshot is None:
             self.validation.clear()
         elif not self.write_supported:
-            self.validation.setText(self.t('Firmware '+firmware_version(self.snapshot)+': vain luku; kirjoitusprofiilia ei ole varmennettu.',
-                'Firmware '+firmware_version(self.snapshot)+': read only; write profile is not validated.'))
+            self.validation.setText(self.t('Firmware '+firmware_version(self.snapshot)+': vain luku; näkyvät arvot alustavia, tarkista LCD. Puuttuvat arvot eivät ole tulkittavissa.',
+                'Firmware '+firmware_version(self.snapshot)+': read only; displayed values provisional, check LCD. Missing values cannot be interpreted.'))
         else:
             try:
                 experimental=firmware_version(self.snapshot)!='2.15'
@@ -245,6 +245,10 @@ class BenchParameterDialog(QDialog):
                         'Firmware '+firmware_version(self.snapshot)+': write behavior unverified. One parameter at a time only.'))
             except (ValueError, ArithmeticError, OverflowError) as exc:
                 self.validation.setText(self.t('Tarkista luonnos tai tee estetty muutos käsin: ', 'Check draft or make the blocked change manually: ') + str(exc))
+        if self.snapshot is not None:
+            warning = firmware_warning(firmware_version(self.snapshot), self.lang == 'fi')
+            if warning:
+                self.validation.setText(self.validation.text()+'\n'+warning)
         self.controls()
 
     def edit(self, key):
@@ -292,10 +296,11 @@ class BenchParameterDialog(QDialog):
 
     def set_snapshot(self, snapshot):
         self.snapshot = snapshot
-        self.write_supported = snapshot is not None
-        fields = {} if snapshot is None else known_fields(snapshot,read_only_profile=True,allow_unknown_firmware=True)['fields']
+        profile = inspection_profile(snapshot) if snapshot is not None else None
+        self.write_supported = profile == 'modern'
+        fields = {} if snapshot is None else inspection_fields(snapshot)
         self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
-        self.original = {key: self.observed[key] for key in EDITOR_KEYS} if snapshot is not None else {}
+        self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
         self.values = dict(self.original)
         self.refresh()
 

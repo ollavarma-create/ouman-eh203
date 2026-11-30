@@ -16,11 +16,9 @@ from .transaction import write_and_observe
 IDS=(4,5,6,7,8,9,12,13,14,16,17,43,44,47,65,66)
 ORDER=(65,66,12,13,16,43,44,14,47,4,6,8)
 
-# Evidence for interpretation and target-side writes is deliberately separate.
 # A matching structural profile alone does not establish write behavior.
+# Firmware is evidence for warnings, never an identity-level allowlist.
 PROFILE = 'eh203-layout-v1'
-SOURCE_EVIDENCE = {215: 'validated', 216: 'candidate'}
-TARGET_WRITE_EVIDENCE = {215: 'bench_validated'}
 
 
 def compatibility(source_identity, target_identity):
@@ -31,18 +29,16 @@ def compatibility(source_identity, target_identity):
     return dict(device_mismatch=source_identity[:4]!=target_identity[:4],
                 firmware_mismatch=source_identity[8]!=target_identity[8],
                 source_firmware=source_identity[8],target_firmware=target_identity[8],
-                compatible=(source_identity[8] in SOURCE_EVIDENCE and target_identity[8] in TARGET_WRITE_EVIDENCE),
-                experimental=(source_identity[8] != target_identity[8]),
+                compatible=True,  # model identity only; plan validates both full layouts
+                experimental=(source_identity[8] != 215 or target_identity[8] != 215),
                 profile=PROFILE)
 
 def authorize(source_identity,target_identity,allow_device_mismatch=False,allow_firmware_mismatch=False):
     report=compatibility(source_identity,target_identity)
     if report['device_mismatch'] and not allow_device_mismatch:
         raise ValueError('Different controller: explicit device confirmation required')
-    if report['firmware_mismatch'] and not allow_firmware_mismatch:
-        raise ValueError('Different firmware: explicit firmware confirmation required')
-    if not report['compatible']:
-        raise ValueError('No validated firmware migration profile')
+    if report['experimental'] and not allow_firmware_mismatch:
+        raise ValueError('Untested firmware: explicit experimental firmware confirmation required')
     return report
 
 def verify_restore_capture(snapshot):
@@ -219,7 +215,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
     actual=decode(exchange(sim,request(1)),1,len(bytes.fromhex(source['records']['1']['data'])))[:9]
     if actual!=(target_identity if target_identity is not None else block_identity(source)):
         raise ValueError('Target differs from approved identity')
-    authorize(block_identity(source),actual,allow_device_mismatch,allow_firmware_mismatch)
+    authorization = authorize(block_identity(source),actual,allow_device_mismatch,allow_firmware_mismatch)
     if steps!=build(source,read(),adaptive=adaptive):
         raise ValueError('Stale or modified plan')
     journal=None
@@ -227,7 +223,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
         journal_path=Path(journal_path)
         journal=dict(schema='ouman.eh203.restore-journal.v1',source_sha256=source['records_sha256'],
                      target_identity=actual.hex(),source_identity=block_identity(source).hex(),
-                     protocol_profile=PROFILE,experimental=block_identity(source)[8]!=actual[8],
+                     protocol_profile=PROFILE,experimental=authorization['experimental'],
                      status='running',persistence_verified=False,entries=[])
         with journal_path.open('x') as f:
             json.dump(journal,f)

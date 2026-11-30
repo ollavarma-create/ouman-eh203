@@ -2,9 +2,10 @@
 import sys
 from serial.tools.list_ports import comports
 from pathlib import PurePath, Path
+from . import __version__
 from .offline_gui import OfflinePage
 from threading import Event
-from .backup import acquire, verify_read_profile, firmware_version, load
+from .backup import acquire, inspection_profile, firmware_version, firmware_warning, load
 from .monitoring import OperationManager
 from .dashboard import Dashboard
 from .curve_gui import CurvePage
@@ -80,7 +81,7 @@ class BackupWorker(QThread):
             if not result['complete']:
                 self.outcome.emit("partial", self.path)
                 return
-            verify_read_profile(result)
+            inspection_profile(result)
             self.outcome.emit("verified", self.path)
         except Exception as exc:
             self.outcome.emit("error", str(exc))
@@ -92,7 +93,7 @@ class Window(QMainWindow):
         self.settings = settings if settings is not None else QSettings("EH203Manager", "Desktop")
         self.worker = None
         self.backup_worker = None
-        self.setWindowTitle("Ouman EH-203 Manager")
+        self.setWindowTitle(f"Ouman EH-203 Manager {__version__}")
         self.resize(1050, 640)
         root = QWidget()
         self.setCentralWidget(root)
@@ -403,7 +404,7 @@ class Window(QMainWindow):
         self.offline.restore_button.setEnabled((physical or selected) and idle and ready)
         self.curves.settings_button.setEnabled((physical or selected) and idle and ready)
         simulator_source = (self.offline.snapshot is not None and self.offline.simulation is None
-                            and firmware_version(self.offline.snapshot) == '2.15')
+                            and inspection_profile(self.offline.snapshot) == 'modern')
         self.use_backup_button.setVisible(not selected and simulator_source)
         self.use_backup_button.setEnabled(idle and simulator_source)
         self.offline.open_button.setEnabled(idle)
@@ -468,6 +469,13 @@ class Window(QMainWindow):
                   "partial": ("Keskeneräinen kaappaus", "Incomplete capture"),
                   "error": ("Virhe; mahdollinen osittainen tiedosto", "Error; partial file may exist")}
         self.backup_status.setText(labels[state][0 if fi else 1] + ": " + detail)
+        if state == 'verified':
+            try:
+                warning = firmware_warning(firmware_version(load(detail)), fi)
+                if warning:
+                    self.backup_status.setText(self.backup_status.text()+'\n'+warning)
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         self.accent(self.backup_status, 'success' if state == 'verified' else None)
 
     def backup_finished(self):
@@ -539,6 +547,8 @@ class Window(QMainWindow):
             prefix = "Varmuuskopiosimulaattori" if self.language.currentText()=="fi" else "Backup simulator"
         self.status.setToolTip(detail)
         self.status.setText(f"{prefix} · " + ("Käytönvalvonta käynnissä" if self.language.currentText() == "fi" else "Monitoring active"))
+        if self.mode.currentData() == 'serial':
+            self.append_firmware_warning(detail)
         self.accent(self.status, 'success')
 
     def monitor_sample(self, pid, value, stamp):
@@ -609,7 +619,7 @@ class Window(QMainWindow):
         fi = self.language.currentText() == 'fi'
         self.snapshot_button.setVisible(selected)
         self.snapshot_label.setVisible(selected)
-        self.setWindowTitle("Ouman EH-203 Manager" + (" *" if self.dirty() else ""))
+        self.setWindowTitle(f"Ouman EH-203 Manager {__version__}" + (" *" if self.dirty() else ""))
         if self.snapshot is None:
             label = 'Valitse varmuuskopio tai simulaatio' if fi else 'Choose backup or simulation'
         elif self.dirty():
@@ -666,7 +676,20 @@ class Window(QMainWindow):
             prefix = "Varmuuskopiosimulaattori" if fi else "Backup simulator"
         label = ("Testi onnistui" if fi else "Probe succeeded") if ok else ("Virhe" if fi else "Error")
         self.status.setText(f"{prefix}: {label}: {detail}")
+        if ok and self.mode.currentData() == 'serial':
+            self.append_firmware_warning(detail)
         self.accent(self.status, 'success' if ok else None)
+
+    def append_firmware_warning(self, detail):
+        try:
+            data = bytes.fromhex(detail)
+        except ValueError:
+            return
+        if len(data) >= 9 and data[4:7] == b'203':
+            firmware = f'{data[8]//100}.{data[8]%100:02d}'
+            warning = firmware_warning(firmware, self.language.currentText() == 'fi')
+            if warning:
+                self.status.setText(self.status.text()+'\n'+warning)
 
     def finish_probe(self):
         self.worker.deleteLater()
@@ -698,6 +721,7 @@ class Window(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationVersion(__version__)
     window = Window()
     window.show()
     return app.exec()

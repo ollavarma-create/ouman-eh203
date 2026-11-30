@@ -1,5 +1,5 @@
 """Offline assessment only; never authorizes or executes writes."""
-from .backup import verify_file, verify_read_profile, known_fields
+from .backup import verify_file, verify_read_profile, known_fields, inspection_profile
 from .restore import compatibility, block_identity, plan
 from .restore import IDS, restore_report
 from .validation import block
@@ -10,8 +10,9 @@ def preview(source, target, *, adaptive=False):
     report = compatibility(block_identity(source), block_identity(target))
     report.update(steps=[], fields=[], excluded_ids=[], source_hash=source['records_sha256'],
                   target_hash=target['records_sha256'])
+    report['compatible'] = all(inspection_profile(snap) == 'modern' for snap in (source, target))
     if not report['compatible']:
-        report['status'] = 'unvalidated_firmware'
+        report['status'] = 'unsupported_layout'
         report['excluded_ids'] = list(range(256))
         return report
     for snap in (source, target):

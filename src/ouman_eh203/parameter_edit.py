@@ -4,7 +4,7 @@ from .registry import FIELDS
 from .metadata import PARAMETERS
 from .validation import BOUNDS
 from .simulator import SimulatedSerial
-from .backup import acquire, verify_file, atomic_json, exchange, utc
+from .backup import acquire, verify_read_profile, atomic_json, exchange, utc
 
 KEYS = tuple(k for k,*_ in FIELDS if k in ('l1_room_setpoint','dhw_setpoint','dhw_boost') or
              k.split('_',1)[0] in ('l1','l2','dhw') and k.split('_',1)[1] in
@@ -43,7 +43,7 @@ def apply(sim,key,value,approved,safety_path,journal_path):
     if before==after:
         return False
     snapshot = acquire(sim,safety_path,0,progress=lambda *_:None)
-    verify_file(snapshot)
+    verify_read_profile(snapshot)
     if proposal(sim,key,value)!=approved:
         raise ValueError('Target changed during capture')
     journal = dict(schema='ouman.eh203.simulator-edit.v1',created_at=utc(),key=key,

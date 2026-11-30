@@ -18,7 +18,7 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(self.snap,original)
 
     def test_unvalidated_profile(self):
-        with patch("ouman_eh203.restore_preview.block_identity",side_effect=[b"abcd203\x00\xd7",b"abcd203\x00\xd8"]), patch("ouman_eh203.restore_preview.plan") as planner:
+        with patch("ouman_eh203.restore_preview.block_identity",side_effect=[b"abcd203\x00\xd7",b"abcd203\x00\xd8"]), patch("ouman_eh203.restore_preview.inspection_profile", side_effect=["modern","legacy"]), patch("ouman_eh203.restore_preview.plan") as planner:
             report = preview(self.snap,self.snap)
             self.assertTrue(report["firmware_mismatch"])
             self.assertEqual(report["steps"],[])
