@@ -37,16 +37,13 @@ class SettingsReportTests(unittest.TestCase):
             verify_file(candidate)
         with self.assertRaises(ValueError):
             known_fields(candidate)
-        with self.assertRaises(ValueError):
-            SimulatedSerial.from_snapshot(candidate)
+        self.assertEqual(SimulatedSerial.from_snapshot(candidate).blocks[1][8],216)
         with self.assertRaises(ValueError):
             plan(candidate, self.base, allow_device_mismatch=True)
-        with self.assertRaises(ValueError):
-            plan(self.base, candidate, allow_device_mismatch=True, allow_firmware_mismatch=True)
+        self.assertTrue(preview(self.base, candidate)['compatible'])
 
-    def test_unknown_firmware_and_bad_length_rejected(self):
-        with self.assertRaises(ValueError):
-            verify_read_profile(self.variant(217))
+    def test_unknown_firmware_accepted_but_bad_length_rejected(self):
+        self.assertTrue(verify_read_profile(self.variant(217)))
         candidate = self.variant()
         rec = candidate['records']['12']
         rx = bytearray.fromhex(rec['rx'])
@@ -125,13 +122,16 @@ class SettingsReportTests(unittest.TestCase):
         self.assertEqual(sim.blocks[12][4], 65)
         self.assertEqual(sim.blocks[1][8], 215)
 
-    def test_migration_unknown_source_stays_blocked(self):
+    def test_unknown_source_allowed_when_layout_matches(self):
         candidate = self.variant(217)
         report = preview(candidate, self.base)
-        self.assertFalse(report['compatible'])
+        self.assertTrue(report['compatible'])
+        self.assertTrue(report['experimental'])
         self.assertEqual(report['steps'], [])
-        with self.assertRaises(ValueError):
-            plan(candidate, self.base, allow_firmware_mismatch=True)
+        self.assertEqual(report['status'], 'no_changes')
+        self.assertIn('operation may be unstable', report_text(candidate, 'en'))
+        with self.assertRaisesRegex(ValueError, 'experimental firmware confirmation'):
+            plan(candidate, self.base)
 
 
     def test_unrestored_routing_offset_blocks_plan(self):
