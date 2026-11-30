@@ -1,5 +1,7 @@
 # Ouman EH-203 Manager — GUI roadmap
 
+> Historical research / design record. Some statements describe earlier milestones, not the current desktop alpha. For current operation and write policy, see the [English user guide](USER_GUIDE.md), [Finnish user guide](KAYTTOOHJE.md) and [alpha testing instructions](ALPHA_TESTING.md). The historical bench safeguards still apply to experimental research.
+
 Updated 2026-11-28. This is a plan, not a released feature list.
 
 ## Scope and baseline

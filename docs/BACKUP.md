@@ -1,5 +1,7 @@
 # Read-only backup prototype — EH-203 firmware 2.15
 
+> Historical research / design record. Some statements describe earlier milestones, not the current desktop alpha. For current operation and write policy, see the [English user guide](USER_GUIDE.md), [Finnish user guide](KAYTTOOHJE.md) and [alpha testing instructions](ALPHA_TESTING.md). The historical bench safeguards still apply to experimental research.
+
 `research/scripts/backup.py` captures all 256 native parameter IDs (0–255) through **only** the canonical `0x81` read request, using 4800 baud, 8N1. It is an independent research tool, **not** a complete settings restore or a production safety backup. It never uses `0x82`, alarm probes, alternative commands, or writes of configuration blocks.
 
 ## Setup and first bench capture (Fedora KDE)

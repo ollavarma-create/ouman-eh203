@@ -1,49 +1,91 @@
 # Ouman EH-203 Manager
 
-An independent, open-source project developing a desktop application for monitoring, diagnostics, configuration management, backup and restoration of Ouman EH-203 heating controllers via native RS-232.
+**Independent, local-first desktop management for Ouman EH-203 heating controllers.**
 
-The goal is to extend the useful service life of existing controllers with modern, local-first maintenance tools. Systematic reverse engineering and controlled bench experiments produced the protocol documentation and Python core that form the foundation of this application.
+[Suomeksi – käyttöohje](docs/KAYTTOOHJE.md) · [English user guide](docs/USER_GUIDE.md) · [Report an issue](https://github.com/ollavarma-create/ouman-eh203/issues)
 
-## Current status
+The project aims to extend the useful life of existing heating controllers. It uses their native RS-232 interface rather than replacing the controller or requiring a cloud service.
 
-The Python core alpha (0.1.0a1) is implemented; the PySide6 desktop GUI is planned, not yet released. Firmware 2.15 is the tested baseline. The core captures all 256 IDs, validates independent backups, exports 82 decoded parameters and supports restricted bench restoration with journaling and reboot verification. One physical acceptance run completed 16 writes with zero remaining planned writes after reboot. The last reported baseline was 91 passing tests. Factory comparison: 53 matches, zero differences, 29 without documented defaults.
+## Status: desktop alpha 0.1.0a1
 
-## Desktop roadmap
+The Python/PySide6 desktop application is implemented. The first public desktop packages are being prepared; see [Releases](https://github.com/ollavarma-create/ouman-eh203/releases) for availability. Linux x86-64 AppImage and Windows x64 portable packages are the intended first distribution formats, not yet verified release artifacts.
 
-- Monitoring: live measurements, heating curves, trends, schedules and diagnostics where mappings are verified.
-- Configuration: backup, verification, comparison, guided restricted restoration and individually validated parameter editing.
-- Finnish and English UI, offline backup inspection and simulator.
-- Context-sensitive help, LCD menu paths and page references; user-configurable manual URLs and local PDF import.
-- No telemetry, mandatory cloud services or bundled manufacturer manuals.
+Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests on 30 November 2026. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
-See [GUI roadmap](docs/GUI_ROADMAP.md), [core engine](docs/CORE_ENGINE.md), [backup workflow](docs/BACKUP.md) and [safety rules](docs/SAFETY.md).
+## What you can do
 
-## Getting started with the existing core
+| Feature | Scope |
+| --- | --- |
+| Monitoring | Live measurements, heating curves and available decoded status; not a replacement for controller alarms or safety systems |
+| Backup | Capture all 256 native IDs, validate frames and preserve raw responses |
+| Offline inspection | View 87 mapped settings, raw data, compare compatible backups from different controllers and firmware 2.15/2.16 |
+| Settings editor | 34 software-edit candidates, including six exact transitions; other mapped settings are inspectable with available manual/LCD guidance |
+| Heating curves | View L1/L2; edit existing five-point curves numerically or graphically, one circuit per transaction |
+| Adaptive restore | Preview and restore supported settings; report remaining discrepancies for manual action |
+| Simulation | Built-in read-only demonstration and editable simulator based on a supported 2.15 backup |
+| Documentation | Finnish/English interface, contextual manufacturer manual references, PDF import/download |
+
+## Get started
+
+1. Try **Default simulator** → **Start monitoring** without connecting any hardware.
+2. For a real controller, select **Serial port** (startup default), connect a suitable true RS-232 adapter, select its port, and choose **Probe connection**.
+3. Choose **Start monitoring** to inspect live data. Stop monitoring before opening settings tools.
+4. Open **Configuration** → **Take backup** and save the complete JSON privately before considering any change.
+5. Read the [user guide](docs/USER_GUIDE.md), especially the write restrictions and recovery section. Finnish instructions: [Käyttöohje](docs/KAYTTOOHJE.md).
+
+The native protocol uses **4800 baud, 8N1**, no flow control. It is not Modbus RTU. A USB–TTL cable is not a suitable direct connection. See [hardware notes](docs/HARDWARE.md). Windows requires a functioning driver for the specific USB–RS232 adapter.
+
+### Run from source
+
+Python 3.11 or newer is required. In a clone of this repository, create and activate a virtual environment:
+
+Linux:
 
 ```sh
-python -m pip install -e .
-python -m unittest discover -s tests -v
-ouman-eh203 --help
-ouman-eh203 metadata --lang fi
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[gui]'
+ouman-eh203-gui
 ```
 
-## Research and protocol documentation
+Windows PowerShell (Python launcher installed):
 
-- [Research status](docs/RESEARCH_STATUS.md)
-- [Protocol framing](docs/PROTOCOL.md)
+```powershell
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[gui]"
+.\.venv\Scripts\ouman-eh203-gui.exe
+```
+
+Developer tests: `python -m unittest discover -s tests -v`. The core CLI is available as `ouman-eh203 --help`.
+
+## Important limitations and safety
+
+- An intact backup and matching decoded values do not prove complete configuration recovery. Installation-dependent wiring, sensor discovery, GSM/SMS settings and unknown fields may need manual work. Never blindly replay raw data.
+- Normal confirmation is limited to five-point curve edits and a narrow set of bench-tested 2.15 scalar settings. Other edits require isolation and explicit BENCH confirmation. Unverified firmware requires full matching layout discovery, one parameter per experiment, and BENCH EXPERIMENTAL. A matching layout is not proof of equivalent firmware semantics.
+- Restoration currently supports source 2.15/2.16 and an isolated 2.15 target. Three-point curve writes, curve-type switching in the editor and unrestricted relay/routing writes are not supported.
+- Writing can affect heating, hot water, circulation and alarms. Check installation limits, the controller LCD and actual operation. Connected-load functional acceptance has not been demonstrated. Use an isolated spare for alpha write experiments.
+- All changes use a preview, target checks, local safety capture, journal and readback. An unexpected or uncertain result stops the operation; no automatic retry or rollback is promised.
+
+See the [current safety policy](docs/USER_GUIDE.md#writing-and-safety) before using any write function.
+
+## Alpha testing and feedback
+
+Read [alpha test checklist](docs/ALPHA_TESTING.md). Simulator-only, read-only hardware and isolated-controller reports are equally useful. Please report OS, application version, firmware (if applicable), adapter model/chipset, expected vs actual behavior and reproducible steps. Never publish raw backups, journals, serial numbers, service credentials or installation identifiers.
+
+## Technical documentation
+
+- [Protocol framing and research history](docs/PROTOCOL.md)
 - [Parameter map](docs/PARAMETER_MAP.md)
-- [Hardware and test setup](docs/HARDWARE.md)
+- [Adaptive restore](docs/ADAPTIVE_RESTORE.md)
+- [Expanded settings editor](docs/EXPANDED_EDITOR.md)
+- [Curve editor](docs/CURVE_EDITOR.md)
+- [Research status](docs/RESEARCH_STATUS.md) and [historical README](docs/RESEARCH_README_2026-11-27.md)
 - [Capture inventory](research/CAPTURE_MANIFEST.md)
-- [Read-only scanner](research/scripts/scan.py)
 
-The native serial interface (4800 8N1) is not Modbus RTU. Native IDs are not Modbus register addresses. Mappings distinguish confirmed, inferred and unknown fields. Read-only is the default; writes require independently validated transitions and verification. Production restoration and unrestricted editing are not supported. The desktop alpha permits ordinary confirmation for a narrow set of bench-tested 2.15 settings and five-point curves; installation suitability and connected-load operation must be assessed separately. Other edits retain isolated-controller confirmation.
+Some research documents describe earlier milestones rather than current UI behavior. The user guides describe the current alpha policy.
 
-ESPHome/Home Assistant monitoring is planned as a separate, strictly read-only project; no separate repository is claimed to exist yet.
+## Privacy and license
 
-This project is not affiliated with or endorsed by Ouman. See [LICENSE](LICENSE). Manufacturer manuals are obtained directly from the manufacturer or supplied locally by the user.
+No telemetry or mandatory cloud services. Backups and journals are local; treat them as sensitive. The application can retrieve a manufacturer manual at the user's request or import a local PDF. Manufacturer manuals are not bundled.
 
-## Historical research checkpoints
-
-The following records describe earlier experiments, not current feature status.
-
-See the [original research README](docs/RESEARCH_README_2026-11-27.md) for the complete historical record.
+This is an independent reverse-engineering project, not affiliated with or endorsed by Ouman. It is not a certified service tool or a substitute for installation-specific safety procedures. [MIT license](LICENSE).

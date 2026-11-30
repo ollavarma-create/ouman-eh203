@@ -1,0 +1,98 @@
+# Alpha testing / Alpha-testaus — 0.1.0a1
+
+The purpose of the first public alpha is to collect evidence on different computers,
+operating systems, adapters and EH-203 firmware versions. A simulator-only report is
+valuable; physical writes are not required. The controller's own controls and safety
+systems remain authoritative. Do not test experimental writes on a running heating installation.
+
+Ensimmäisen alphan tarkoitus on kerätä kokemuksia erilaisista tietokoneista,
+käyttöjärjestelmistä, sovittimista ja firmwareversioista. Myös pelkkä simulaattoritesti
+on arvokas. Älä tee kokeellisia kirjoituksia käytössä olevaan lämmitysjärjestelmään.
+
+## Test levels
+
+| Level | Equipment | What to test |
+| --- | --- | --- |
+| A — Package | None | Extract/start, close, restart, language, layout, PDF viewer |
+| B — Demo | None | Default simulator, start/stop monitoring, graphs, disabled write actions |
+| C — Offline | Private supported 2.15 backup | Inspection, comparison, scenario edits/save/reopen, curve editor |
+| D — Hardware read only | EH-203 and working RS-232 adapter | Probe, monitoring, full backup, offline comparison |
+| E — Isolated write | Spare controller with loads disconnected | Guarded edit, readback, LCD verification, persistence, scoped restoration |
+
+Never reset or disconnect a running installation for the purposes of an alpha test.
+Do not attempt level E until read-only tests pass and a separate manual recovery plan exists.
+
+## Package smoke test (Linux / Windows)
+
+- [ ] Download the intended artifact; verify its published SHA-256 if provided.
+- [ ] Linux: execute the AppImage as your normal user. Windows: extract the entire ZIP locally and start the executable.
+- [ ] Application starts without installing Python or Qt separately.
+- [ ] Serial port is the startup default; no port is automatically opened.
+- [ ] Both languages work, including dialogs.
+- [ ] Default simulator shows data during monitoring and stops cleanly.
+- [ ] Write actions are disabled in the default simulator; backup simulator requires a supported backup.
+- [ ] Import a non-sensitive local manual PDF and open it; optionally test the configured manufacturer URL.
+- [ ] Close and restart; check retained language and other settings.
+- [ ] Record any crash or error, including how the package was launched.
+
+Windows adapter not recognized? Check Device Manager for the exact adapter and COM port.
+Use the adapter manufacturer's matching driver. Do not install untrusted driver packages.
+Continue levels A and B even when no adapter is available. Record the physical connection as
+**blocked by driver/hardware**, not passed or failed by the application.
+
+## Offline and read-only hardware
+
+- [ ] With an existing private 2.15 backup, load the backup simulator and test scenario changes. Do not share the backup.
+- [ ] Check that simulator changes do not affect a real serial port.
+- [ ] Connect only via the documented native RS-232 interface; verify adapter, serial port and connection.
+- [ ] Monitor available measurements and compare them with the controller LCD.
+- [ ] Stop monitoring before settings operations; verify serial-port ownership guards.
+- [ ] Save a new complete backup to a private folder; open it and inspect 87 mapped fields.
+- [ ] Compare two compatible captures and distinguish actual setting changes from raw data differences.
+- [ ] Record firmware and adapter model/chipset; do not include device serial number.
+
+## Isolated-controller write tests (optional)
+
+Only for experienced testers, on an isolated spare with loads disconnected. Read the
+[English guide](USER_GUIDE.md#writing-and-safety) or [Finnish guide](KAYTTOOHJE.md#kirjoittaminen-ja-turvallisuus) first.
+
+- [ ] Save a complete backup and record installation-specific settings independently.
+- [ ] Preview a small permitted 2.15 setting change; cancel once and verify no write occurred.
+- [ ] Confirm an allowed change, check actual readback and LCD, then check persistence after controlled restart.
+- [ ] With both circuits in five-point mode, change one L1 or L2 curve coordinate; verify the other curve is unchanged.
+- [ ] Try an invalid draft without sending a write; verify it is blocked.
+- [ ] Restore only on an isolated 2.15 target with a documented recovery plan; inspect remaining manual items.
+- [ ] On failure or an uncertain result, stop and inspect actual state. Do not retry automatically.
+
+Unverified firmware write experiments require the separate full-layout gate and explicit
+BENCH EXPERIMENTAL confirmation. They are not required for a useful alpha report.
+
+## Report template / Testiraportti
+
+Copy the following to a [GitHub issue](https://github.com/ollavarma-create/ouman-eh203/issues).
+
+```text
+App version / build:
+Package filename and SHA-256 (if known):
+Operating system / version / architecture:
+Test level(s) A–E:
+Adapter model/chipset and driver status (if applicable):
+Controller firmware (if applicable; no serial number):
+Steps to reproduce:
+Expected result:
+Actual result:
+Passed:
+Failed:
+Not tested / blocked:
+Sanitized error message or screenshot:
+```
+
+**Privacy:** raw captures, journals and screenshots may expose controller identities,
+installation details, local usernames, credentials or GSM settings. Do not upload
+unredacted files. Do not publish manufacturer PDFs. Report only relevant sanitized information.
+
+For a suspected safety issue, discontinue writes and restore safe operation using the
+controller and qualified service as necessary. Report the reproducible software behavior
+without disclosing private installation data.
+
+[README](../README.md) · [Käyttöohje](KAYTTOOHJE.md) · [User guide](USER_GUIDE.md)
