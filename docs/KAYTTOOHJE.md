@@ -2,7 +2,7 @@
 
 [English](USER_GUIDE.md) · [Projektin README](../README.md) · [Alpha-testaus](ALPHA_TESTING.md)
 
-Versio 0.1.0a1 on riippumaton Ouman EH-203 -lämmönsäätimen hallintasovelluksen ensimmäinen alpha. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
+Versio 0.1.0a2 on riippumattoman Ouman EH-203 -lämmönsäätimen hallintasovelluksen toinen alpha. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
 
 ## 1. Asennus ja liittäminen
 
