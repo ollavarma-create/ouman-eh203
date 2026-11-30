@@ -328,6 +328,8 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     def save():
         atomic_json(journal_path, journal)
     save()
+    final_expected=dict(approved.after)
+    not_applied=False
     try:
         for entry, (pid, before, after) in zip(entries, approved.steps):
             notify('check_step', pid)
@@ -347,21 +349,30 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                 acknowledge=lambda rx: decode(rx,pid,0), settle=wait,
                 read=readback, save=save)
             if observed != dict(after):
+                if approved.expanded and len(approved.steps)==1 and observed==dict(before):
+                    # No retry or additional write after an acknowledged no-op.
+                    # Preserve observed state and report the unsuccessful request.
+                    entry['status']='not_applied'
+                    not_applied=True
+                    final_expected=observed
+                    save()
+                    notify('not_applied',pid)
+                    break
                 raise ValueError('Unexpected readback; inspect journal, do not retry')
             entry['status'] = 'verified'
             save()
             notify('verified', pid)
         notify('final_check', 0)
-        if _read(ser, approved) != dict(approved.after):
+        if _read(ser, approved) != final_expected:
             raise ValueError('Final state mismatch')
         # Fresh observed capture for display; not a synthetic or modified backup.
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
         result = acquire(ser, post_path, 0.05, quick=True, progress=progress or (lambda *_: None))
         _, final_state = _state(result)
-        if block_identity(result) != approved.identity or final_state != dict(approved.after):
+        if block_identity(result) != approved.identity or final_state != final_expected:
             raise ValueError('Final capture mismatch')
-        journal.update(status='complete', verification='readback_only',
+        journal.update(status='not_applied' if not_applied else 'complete', verification='readback_only',
                        after_capture=str(post_path), after_sha256=result['records_sha256'])
         save()
         return result
