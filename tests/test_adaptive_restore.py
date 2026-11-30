@@ -120,5 +120,31 @@ class AdaptiveRestoreTests(unittest.TestCase):
         self.assertEqual(adaptive_plan(source,self.current),[])
 
 
+    def test_cross_firmware_comparison_ignores_confidence_metadata(self):
+        from ouman_eh203.backup import compare
+        self.set_byte(self.desired,1,0,self.desired.blocks[1][0]^1)
+        self.set_byte(self.desired,1,8,216)
+        source = self.capture(self.desired,'source')
+        for first,second in ((source,self.current),(self.current,source)):
+            report = compare(first,second,read_only_profile=True)
+            self.assertFalse(report['same_device'])
+            self.assertFalse(report['same_firmware'])
+            self.assertEqual(report['known_fields_compared'],87)
+            self.assertEqual(report['known_field_changes'],{})
+            self.assertEqual(report['raw_payload_changed_ids'],[1])
+            self.assertEqual(report['status'],'known_settings_match_raw_differs')
+        with self.assertRaises(ValueError):
+            compare(source,self.current)
+        self.set_byte(self.desired,16,6,70)
+        changed = self.capture(self.desired,'changed')
+        report = compare(self.current,changed,read_only_profile=True)
+        self.assertEqual(report['known_field_changes'],{
+            'dhw_high_alarm': {'before':'65','after':'70'}})
+        self.set_byte(self.desired,1,8,217)
+        unknown = self.capture(self.desired,'unknown')
+        with self.assertRaisesRegex(ValueError,'Unknown read profile'):
+            compare(self.current,unknown,read_only_profile=True)
+
+
 if __name__ == '__main__':
     unittest.main()
