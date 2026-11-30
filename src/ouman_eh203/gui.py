@@ -577,7 +577,7 @@ class Window(QMainWindow):
         self.backup_hint.setText('Raakakaappaus ei takaa kaikkien asetusten palautettavuutta.' if lang == 'fi' else 'Raw capture does not guarantee restoration of every setting.')
         self.backup_button.setToolTip(self.backup_hint.text())
         self.edit_button.setText('Muokkaa simulaattorin asetuksia' if lang=='fi' else 'Edit simulator settings')
-        self.bench_edit_button.setText('Muokkaa testilaitteen asetuksia (kokeellinen)' if lang=='fi' else 'Edit bench controller settings (experimental)')
+        self.bench_edit_button.setText('Laitteen asetukset' if lang=='fi' else 'Controller settings')
         self.use_backup_button.setText('Siirry simulaattoriin avatulla varmuuskopiolla' if lang=='fi' else 'Switch to simulator with opened backup')
         self.save_scenario_button.setText('Tallenna simulaatio nimellä' if lang=='fi' else 'Save simulation as')
         self.offline.translate(lang)

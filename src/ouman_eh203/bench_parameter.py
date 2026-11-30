@@ -4,10 +4,10 @@ from decimal import Decimal
 from pathlib import Path
 import time
 
-from .backup import acquire, verify_file, load, atomic_json, utc
+from .backup import acquire, verify_file, verify_read_profile, load, atomic_json, utc
 from .metadata import PARAMETERS
 from .registry import FIELDS, QUICK_IDS
-from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror
+from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror, propose
 from .restore import IDS, authorize, block_identity
 from .protocol import request, write_frame, decode
 from .transport import exchange, open_serial
@@ -78,15 +78,19 @@ class Preview:
     identity_length: int
 
 
-def _state(snapshot):
-    verify_file(snapshot)
+def _state(snapshot, *, experimental_firmware=False):
+    if experimental_firmware:
+        verify_read_profile(snapshot, allow_unknown_firmware=True)
+    else:
+        verify_file(snapshot)
     # A verified firmware-specific profile covers every known readable ID.
     # Full discovery captures remain valid, but are not required for editing.
     records = snapshot['records']
     if {int(k) for k, v in records.items() if v['status'] == 'accepted'} != set(QUICK_IDS):
         raise ValueError('Complete accepted-ID backup required')
     identity = block_identity(snapshot)
-    authorize(identity, identity)
+    if not experimental_firmware:
+        authorize(identity, identity)
     return identity, {i: block(snapshot, i) for i in IDS}
 
 
@@ -189,6 +193,28 @@ DRAFT_KEYS = (
 )
 DRAFT_MAP = {f[0]: f[1:] for f in FIELDS if f[0] in DRAFT_KEYS}
 
+# Existing restore candidates with a documented range. Relay/pump and
+# other coupled configuration are not generalized to arbitrary values.
+EXTRA_SCALAR_KEYS = tuple(key for pid in (12,13,16,14)
+    for key in BENCH_FIELDS[pid] if key not in DRAFT_KEYS
+    and PARAMETERS[key]['manual_range'] is not None)
+EXACT_EDITOR_KEYS = ('r1_config','pump_summer_threshold','l1_summer_valve_close',
+                     'l2_summer_valve_close','l1_deviation_alarm','dhw_high_alarm')
+EDITOR_KEYS = DRAFT_KEYS + EXTRA_SCALAR_KEYS + EXACT_EDITOR_KEYS
+FIELD_MAP = {f[0]: f[1:] for f in FIELDS}
+
+
+def editor_limits(key):
+    """Display-unit limits, not an authorization for a transition."""
+    if key in EXACT_EDITOR_KEYS:
+        return tuple(Decimal(v) for v in PROBE_TRANSITIONS[key])
+    if key in EDITOR_KEYS:
+        factor=Decimal(FIELD_MAP[key][-2])
+        lo,hi=PARAMETERS[key]['manual_range']
+        blo,bhi=BOUNDS[key]
+        return max(Decimal(str(lo)),Decimal(blo)*factor), min(Decimal(str(hi)),Decimal(bhi)*factor)
+    return None
+
 
 @dataclass(frozen=True)
 class Draft:
@@ -198,19 +224,24 @@ class Draft:
     after: tuple
     changes: tuple  # (key, old, new), Decimal values
     steps: tuple    # (pid, before state, expected state)
+    expanded: bool = False
+    experimental_firmware: bool = False
 
 
-def draft_preview(snapshot, values):
+def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False):
     """Validate the combined final state and group changes by wire block."""
-    identity, state = _state(snapshot)
-    if set(values) - set(DRAFT_KEYS):
+    if experimental_firmware and not expanded:
+        raise ValueError('Experimental firmware requires expanded editor')
+    identity, state = _state(snapshot, experimental_firmware=experimental_firmware)
+    if set(values) - set(EDITOR_KEYS if expanded else DRAFT_KEYS):
         raise ValueError('Parameter not authorized for physical bench editing')
     target = dict(state)
     changes = []
-    for key in DRAFT_KEYS:
+    scalar_keys = DRAFT_KEYS + EXTRA_SCALAR_KEYS if expanded else DRAFT_KEYS
+    for key in scalar_keys:
         if key not in values:
             continue
-        pid, offset, width, signed, factor, _ = DRAFT_MAP[key]
+        pid, offset, width, signed, factor, _ = FIELD_MAP[key]
         if key not in BENCH_FIELDS[pid]:
             raise ValueError('Field not permitted by restore validator: ' + key)
         factor = Decimal(factor)
@@ -239,10 +270,41 @@ def draft_preview(snapshot, values):
             expected = dict(current)
             expected[pid] = target[pid]
             apply_shift_mirror(pid, current, expected)
+            if expanded and any(k in EXTRA_SCALAR_KEYS and FIELD_MAP[k][0]==pid for k,_,_ in changes):
+                # Apply the same restore validation to newly exposed scalar
+                # fields; do not authorize a different payload as a side effect.
+                candidate={'records':{str(i):{'data':b.hex()} for i,b in expected.items()}}
+                if propose(candidate,pid,current)!=expected:
+                    raise ValueError('Restore validation does not permit the requested block')
             steps.append((pid, tuple(current.items()), tuple(expected.items())))
             current = expected
+    if expanded:
+        for key in EXACT_EDITOR_KEYS:
+            if key not in values:
+                continue
+            pid,offset,width,signed,factor,_=FIELD_MAP[key]
+            old=Decimal(int.from_bytes(current[pid][offset:offset+width],'big',signed=signed))*Decimal(factor)
+            value=Decimal(str(values[key]))
+            if not value.is_finite():
+                raise ValueError('Non-finite value: '+key)
+            if value==old:
+                continue
+            try:
+                pid,expected=exact_probe_proposal(current,key,value)
+            except ValueError as exc:
+                raise ValueError(key+': '+str(exc)) from exc
+            changes.append((key,old,value))
+            steps.append((pid,tuple(current.items()),tuple(expected.items())))
+            current=expected
+        target=current
+    if experimental_firmware and (len(changes)>1 or len(steps)>1):
+        raise ValueError('Unverified firmware: change only one parameter at a time')
     return Draft(identity, len(bytes.fromhex(snapshot['records']['1']['data'])),
-                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps))
+                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps), expanded, experimental_firmware)
+
+
+def expanded_draft_preview(snapshot,values,*,experimental_firmware=False):
+    return draft_preview(snapshot,values,expanded=True,experimental_firmware=experimental_firmware)
 
 
 def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None):
@@ -257,11 +319,11 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     if not approved.steps:
         return None
     notify('backup', 0)
-    acquire(ser, safety_path, 0.25, quick=True, progress=progress or (lambda *_: None))
+    acquire(ser, safety_path, 0.25, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
     notify('check', 0)
     safety = load(safety_path)
     values = {key: new for key, _, new in approved.changes}
-    if draft_preview(safety, values) != approved or _read(ser, approved) != dict(approved.before):
+    if draft_preview(safety, values, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware) != approved or _read(ser, approved) != dict(approved.before):
         raise ValueError('Target changed during safety backup')
     entries = [dict(id=pid, status='not_started', tx=write_frame(pid, dict(after)[pid]).hex(),
                     before={str(i): b.hex() for i,b in before},
@@ -269,12 +331,15 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                for pid,before,after in approved.steps]
     journal = dict(schema='ouman.eh203.bench-draft.v1', created_at=utc(),
                    target_identity=approved.identity.hex(), safety=str(safety_path),
-                   safety_sha256=safety['records_sha256'], safety_profile=safety['profile'],
+                   safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
+                   experimental_firmware=approved.experimental_firmware,
                    changes=[dict(key=k, old=str(o), new=str(n)) for k,o,n in approved.changes],
                    entries=entries, status='running', persistence_verified=False)
     def save():
         atomic_json(journal_path, journal)
     save()
+    final_expected=dict(approved.after)
+    not_applied=False
     try:
         for entry, (pid, before, after) in zip(entries, approved.steps):
             notify('check_step', pid)
@@ -294,21 +359,30 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                 acknowledge=lambda rx: decode(rx,pid,0), settle=wait,
                 read=readback, save=save)
             if observed != dict(after):
+                if approved.expanded and len(approved.steps)==1 and observed==dict(before):
+                    # No retry or additional write after an acknowledged no-op.
+                    # Preserve observed state and report the unsuccessful request.
+                    entry['status']='not_applied'
+                    not_applied=True
+                    final_expected=observed
+                    save()
+                    notify('not_applied',pid)
+                    break
                 raise ValueError('Unexpected readback; inspect journal, do not retry')
             entry['status'] = 'verified'
             save()
             notify('verified', pid)
         notify('final_check', 0)
-        if _read(ser, approved) != dict(approved.after):
+        if _read(ser, approved) != final_expected:
             raise ValueError('Final state mismatch')
         # Fresh observed capture for display; not a synthetic or modified backup.
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
-        result = acquire(ser, post_path, 0.05, quick=True, progress=progress or (lambda *_: None))
-        _, final_state = _state(result)
-        if block_identity(result) != approved.identity or final_state != dict(approved.after):
+        result = acquire(ser, post_path, 0.05, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
+        _, final_state = _state(result, experimental_firmware=approved.experimental_firmware)
+        if block_identity(result) != approved.identity or final_state != final_expected:
             raise ValueError('Final capture mismatch')
-        journal.update(status='complete', verification='readback_only',
+        journal.update(status='not_applied' if not_applied else 'complete', verification='readback_only',
                        after_capture=str(post_path), after_sha256=result['records_sha256'])
         save()
         return result
@@ -320,9 +394,10 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
 
 def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
                   confirmation, progress=None, phase=None):
-    if confirmation != 'BENCH':
-        raise ValueError('Isolated controller confirmation BENCH required')
-    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}) != approved:
+    required = 'BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
+    if confirmation != required:
+        raise ValueError('Isolated controller confirmation '+required+' required')
+    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware) != approved:
         raise ValueError('Modified preview')
     with open_serial(port) as ser:
         return _apply_draft(ser, approved, safety_path, journal_path,
