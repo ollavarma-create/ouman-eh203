@@ -92,6 +92,9 @@ class GuiTests(unittest.TestCase):
                 self.assertFalse(window.bench_edit_button.isEnabled())
                 self.assertFalse(window.offline.restore_button.isEnabled())
                 self.assertFalse(window.curves.settings_button.isEnabled())
+                from PySide6.QtWidgets import QPushButton
+                self.assertEqual(set(window.curves.findChildren(QPushButton)),
+                                 {window.curves.settings_button,window.curves.help})
                 self.assertIn('Stop monitoring', window.config.text())
                 self.assertTrue(window.offline.compare_path(fixture))
                 self.assertFalse(window.offline.restore_button.isEnabled())
