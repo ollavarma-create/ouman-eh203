@@ -1,7 +1,8 @@
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QPushButton,QLabel,QFileDialog,
     QTableWidget,QTableWidgetItem,QAbstractItemView,QMessageBox,QCheckBox,QInputDialog,QProgressBar)
 from .backup import load, acquire, verify_file
-from .restore import plan, execute_simulated, execute_bench, block_identity
+from .restore import (adaptive_plan as plan, execute_adaptive_simulated as execute_simulated,
+    execute_adaptive_bench as execute_bench, block_identity)
 from .transport import open_serial
 from PySide6.QtCore import QThread, Signal, QStandardPaths
 from pathlib import Path
@@ -29,10 +30,10 @@ class RestoreWorker(QThread):
                     verify_file(current)
                     if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved) != self.steps:
                         raise ValueError('Safety backup or approved plan changed')
-                    execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,progress=self.restore_progress.emit)
+                    report = execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,progress=self.restore_progress.emit)
                 else:
-                    execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path,progress=self.restore_progress.emit)
-                self.outcome.emit(True, str(self.path))
+                    report = execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path,progress=self.restore_progress.emit)
+                self.outcome.emit(report, str(self.path))
                 return
             ser = self.sim if self.sim is not None else open_serial(self.port)
             try:
@@ -44,7 +45,7 @@ class RestoreWorker(QThread):
             self.outcome.emit(result, str(self.path))
         except Exception as exc:
             self.outcome.emit(None, str(exc) + (' | Journal: ' + str(self.path) if self.steps is not None else ''))
-from .restore_preview import preview
+from .restore_preview import adaptive_preview as preview
 from .metadata import PARAMETERS
 
 class RestoreDialog(QDialog):
@@ -86,6 +87,7 @@ class RestoreDialog(QDialog):
         self.restore_bar.setVisible(False)
         layout.addWidget(self.restore_bar)
         self.fields = []
+        self.manual_keys = set()
         self.technical = QPushButton(self.tr2('Tekniset tiedot','Technical details'))
         self.technical.setEnabled(False)
         self.technical.clicked.connect(self.show_technical)
@@ -243,7 +245,61 @@ class RestoreDialog(QDialog):
         self.status.setText((self.tr2("Palautus varmennettu takaisinluvulla: ","Restore verified by readback: ") if result else self.tr2("Palautus keskeytyi; tarkista nykytila: ","Restore interrupted; inspect current state: "))+detail)
         if result and self.sim is None:
             self.status.setText(self.status.text()+'\n'+self.tr2('Pysyvyyttä uudelleenkäynnistyksen jälkeen ei ole varmennettu.','Persistence after restart has not been verified.'))
+        if isinstance(result,dict):
+            self.show_result(result,detail)
+        else:
+            self.clear_preview()
+
+    def manual_hint(self,key):
+        meta = PARAMETERS[key]
+        path = meta.get('menu_path',{}).get(self.lang)
+        label = meta.get('lcd_label',{}).get(self.lang)
+        parts = list(path or [])
+        if label and label not in parts:
+            parts.append(label)
+        return ' → '.join(parts) or self.tr2(
+            'Tarkista säätimen käyttöohje ja LCD-valikot.',
+            'Consult the controller manual and LCD menus.')
+
+    def dependency_text(self,report):
+        labels = {
+            'schedules': self.tr2('Aikaohjelmat: tarkista säätimen kello-ohjelmat.',
+                                  'Schedules: check the controller clock programs.'),
+            'digital_inputs': self.tr2('Digitaalitulot: tarkista erikoishuollon asetukset.',
+                                       'Digital inputs: check special maintenance settings.'),
+            'measurement_routing': self.tr2(
+                'Mittausreititys: tarkista anturikytkennät ja Starttitoiminta.',
+                'Measurement routing: check sensor wiring and startup function.'),
+        }
+        return '\n'.join(labels.get(key,key) for key in report.get('unresolved',[]))
+
+    def show_result(self,report,detail):
         self.clear_preview()
+        self.fields = report['fields']
+        self.manual_keys = {key for key,a,b,_ in self.fields if a!=b}
+        heading = (self.tr2('Palautus varmennettu tunnetuille asetuksille.',
+                            'Restore verified for known settings.') if report['complete']
+                   else self.tr2('Palautus osittain onnistunut. Tarkista jäljellä olevat asetukset.',
+                                 'Partial restore. Check remaining settings.'))
+        status = heading+'\n'+self.tr2('Tavoitetta vastaavat asetukset: ',
+                   'Settings matching target: ')+f"{len(self.fields)-report['remaining']}/{len(self.fields)}"
+        status += '\n'+self.tr2('Käsin tarkistettavat asetukset: ',
+                                'Settings requiring manual review: ')+str(report['remaining'])
+        dependencies = self.dependency_text(report)
+        if dependencies:
+            status += '\n'+dependencies
+        if self.sim is None:
+            status += '\n'+self.tr2('Pysyvyyttä uudelleenkäynnistyksen jälkeen ei ole varmennettu.',
+                                     'Persistence after restart has not been verified.')
+        self.status.setText(status+'\n'+self.tr2('Journal: ','Journal: ')+detail)
+        self.technical_text = self.tr2('Poikkeavat raakalohkot (myös tuntemattomat tavut): ',
+             'Different raw blocks (including unknown bytes): ')+str(report['raw_differences'])
+        self.technical_text += '\n'+self.tr2('Palautusmoottorin ulkopuoliset ID:t: ',
+             'IDs outside restore engine: ')+str(report['excluded_ids'])
+        self.technical_text += '\n'+self.tr2('Tarkista säätimen LCD-valikot ennen käyttöönottoa.',
+             'Check controller LCD menus before commissioning.')
+        self.technical.setEnabled(True)
+        self.populate_fields()
 
     def reject(self):
         if self.worker is None and not self.processing_capture:
@@ -303,9 +359,22 @@ class RestoreDialog(QDialog):
         self.technical.setEnabled(True)
         if report["status"] == "blocked":
             self.status.setText(identity+"\n"+self.tr2("Palautus estetty – ei hyväksyttyä kirjoitussuunnitelmaa: ","Restore blocked – no approved write plan: ")+report["reason"])
+        elif report["status"] == "manual_only":
+            self.status.setText(identity+"\n"+self.tr2(
+                "Ei turvallisesti suunniteltavia kirjoituksia. Tarkista erot säätimen LCD-valikoista.",
+                "No safely plannable writes. Check differences in controller LCD menus."))
         elif report["status"] == "no_changes":
             self.status.setText(identity+"\n"+self.tr2("Palautusmoottorin lohkot ovat samat. Ei kirjoitustarvetta; tämä ei takaa koko konfiguraation yhtäläisyyttä.","Restore engine blocks match. No writes needed; this does not prove complete configuration equality."))
         self.fields = report["fields"]
+        if 'projected' in report:
+            projected = report['projected']
+            self.manual_keys = {key for key,a,b,_ in projected['fields'] if a!=b}
+            self.status.setText(self.status.text()+'\n'+self.tr2(
+                'Arvio: käsin tarkistettavia asetuksia: ',
+                'Estimated settings requiring manual review: ')+str(projected['remaining']))
+            dependencies = self.dependency_text(projected)
+            if dependencies:
+                self.status.setText(self.status.text()+'\n'+dependencies)
         if report["compatible"]:
             count = sum(before != after for _,before,after,_ in self.fields)
             self.status.setText(self.status.text()+"\n"+self.tr2("Tunnettujen asetusten erot: ","Known setting differences: ")+str(count))
@@ -314,6 +383,7 @@ class RestoreDialog(QDialog):
 
     def clear_preview(self):
         self.fields = []
+        self.manual_keys = set()
         self.technical_text = ""
         self.technical.setEnabled(False)
         self.table.setRowCount(0)
@@ -326,8 +396,12 @@ class RestoreDialog(QDialog):
         self.table.setRowCount(len(fields))
         for row,(key,before,after,unit) in enumerate(fields):
             for col,value in enumerate((PARAMETERS[key]["label"].get(self.lang) or key,before,after,unit,
+                self.tr2("Tarkista käsin","Manual review") if key in self.manual_keys else
                 self.tr2("Muutos","Change") if before!=after else self.tr2("Sama","Same"))):
-                self.table.setItem(row,col,QTableWidgetItem(str(value)))
+                item = QTableWidgetItem(str(value))
+                if key in self.manual_keys:
+                    item.setToolTip(self.manual_hint(key))
+                self.table.setItem(row,col,item)
         self.table.resizeColumnsToContents()
         self.table.horizontalHeader().setStretchLastSection(True)
         return True
