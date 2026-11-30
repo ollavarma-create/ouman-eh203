@@ -18,11 +18,11 @@ Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2
 | --- | --- |
 | Monitoring | Live measurements, heating curves and available decoded status; not a replacement for controller alarms or safety systems |
 | Backup | Capture all 256 native IDs, validate frames and preserve raw responses |
-| Offline inspection | View 87 mapped settings, raw data, compare compatible backups from different controllers and firmware 2.15/2.16 |
+| Offline inspection | Inspect verified raw data from any firmware; mapped settings and comparison based on recognized layouts |
 | Settings editor | 34 software-edit candidates, including six exact transitions; other mapped settings are inspectable with available manual/LCD guidance |
 | Heating curves | View L1/L2; edit existing five-point curves numerically or graphically, one circuit per transaction |
 | Adaptive restore | Preview and restore supported settings; report remaining discrepancies for manual action |
-| Simulation | Built-in read-only demonstration and editable simulator based on a supported 2.15 backup |
+| Simulation | Built-in read-only demonstration and editable simulator based on a structurally compatible modern-layout backup |
 | Documentation | Finnish/English interface, contextual manufacturer manual references, PDF import/download |
 
 ## Download and get started
@@ -69,7 +69,7 @@ Developer tests: `python -m unittest discover -s tests -v`. The core CLI is avai
 
 - An intact backup and matching decoded values do not prove complete configuration recovery. Installation-dependent wiring, sensor discovery, GSM/SMS settings and unknown fields may need manual work. Never blindly replay raw data.
 - Normal confirmation is limited to five-point curve edits and a narrow set of bench-tested 2.15 scalar settings. Other edits require isolation and explicit BENCH confirmation. Unverified firmware requires full matching layout discovery, one parameter per experiment, and BENCH EXPERIMENTAL. A matching layout is not proof of equivalent firmware semantics.
-- Restoration currently supports source 2.15/2.16 and an isolated 2.15 target. Three-point curve writes, curve-type switching in the editor and unrestricted relay/routing writes are not supported.
+- Restoration requires matching complete modern layouts and an isolated target; untested firmware requires explicit experimental confirmation. Firmware is informational for read operations; untested versions display a warning. See [legacy read support](docs/LEGACY_READ_SUPPORT.md). Three-point curve writes, curve-type switching in the editor and unrestricted relay/routing writes are not supported.
 - Writing can affect heating, hot water, circulation and alarms. Check installation limits, the controller LCD and actual operation. Connected-load functional acceptance has not been demonstrated. Use an isolated spare for alpha write experiments.
 - All changes use a preview, target checks, local safety capture, journal and readback. An unexpected or uncertain result stops the operation; no automatic retry or rollback is promised.
 
