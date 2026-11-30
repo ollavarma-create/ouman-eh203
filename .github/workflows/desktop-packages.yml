@@ -57,6 +57,16 @@ jobs:
           python -m pip install --no-deps .
           python -m pip check
 
+      - name: Resolve application version
+        shell: python
+        run: |
+          import os
+          from importlib.metadata import version
+          from ouman_eh203 import __version__
+          assert version("ouman-eh203") == __version__
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"APP_VERSION={__version__}\n")
+
       - name: Full unit suite (no hardware)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -131,11 +141,11 @@ jobs:
           curl --fail --location --retry 3 --output runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
           sha256sum appimagetool runtime-x86_64 | tee output/build-tools-sha256.txt
           chmod +x appimagetool
-          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir output/Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir "output/Ouman-EH203-Manager-${APP_VERSION}-linux-x86_64.AppImage"
           chmod +x output/*.AppImage
           # Actual bundled GUI with xcb, in a headless virtual display.
-          QT_QPA_PLATFORM=xcb QT_DEBUG_PLUGINS=1 timeout 90s xvfb-run -a output/Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage --appimage-extract-and-run --smoke-test "$PWD/output/package-smoke.json" 2>&1 | tee appimage-xcb.log
-          python -c "import json; assert json.load(open('output/package-smoke.json'))['status']=='ok'"
+          QT_QPA_PLATFORM=xcb QT_DEBUG_PLUGINS=1 timeout 90s xvfb-run -a "output/Ouman-EH203-Manager-${APP_VERSION}-linux-x86_64.AppImage" --appimage-extract-and-run --smoke-test "$PWD/output/package-smoke.json" 2>&1 | tee appimage-xcb.log
+          python -c "import json,os; r=json.load(open('output/package-smoke.json')); assert r['status']=='ok' and r['version']==os.environ['APP_VERSION']"
           (cd output && sha256sum *.AppImage > SHA256SUMS.txt)
 
       - name: Package Windows portable ZIP and smoke test extracted package
@@ -143,8 +153,8 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force output | Out-Null
-          $zip = 'output/Ouman-EH203-Manager-0.1.0a1-windows-x64.zip'
-          python -c "import shutil,os; shutil.make_archive('output/Ouman-EH203-Manager-0.1.0a1-windows-x64','zip',os.environ['DIST_DIR'])"
+          $zip = "output/Ouman-EH203-Manager-$($env:APP_VERSION)-windows-x64.zip"
+          python -c "import shutil,os; shutil.make_archive('output/Ouman-EH203-Manager-'+os.environ['APP_VERSION']+'-windows-x64','zip',os.environ['DIST_DIR'])"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Expand-Archive -LiteralPath $zip -DestinationPath extracted
           $exe = (Resolve-Path 'extracted/OumanEH203Manager.exe').Path
@@ -152,14 +162,15 @@ jobs:
           $process = Start-Process -FilePath $exe -ArgumentList @('--smoke-test', ('"' + $result + '"')) -PassThru
           if (!$process.WaitForExit(90000)) { $process.Kill(); throw 'Packaged startup timed out' }
           if ($process.ExitCode -ne 0 -or !(Test-Path $result)) { throw 'Packaged startup failed' }
-          if ((Get-Content $result -Raw | ConvertFrom-Json).status -ne 'ok') { throw 'Package smoke test failed' }
+          $smoke = Get-Content $result -Raw | ConvertFrom-Json
+          if ($smoke.status -ne 'ok' -or $smoke.version -ne $env:APP_VERSION) { throw 'Package smoke test or version check failed' }
           $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
           "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii output/SHA256SUMS.txt
 
       - name: Upload tested candidate
         uses: actions/upload-artifact@v6
         with:
-          name: eh203-0.1.0a1-${{ matrix.platform }}
+          name: eh203-${{ env.APP_VERSION }}-${{ matrix.platform }}
           path: output/
           if-no-files-found: error
           retention-days: 14
