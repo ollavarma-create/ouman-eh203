@@ -60,7 +60,7 @@ def main():
         stage_package_metadata(package, target)
         for entry in package.files or ():
             parts=tuple(p.lower() for p in entry.parts)
-            if ('licenses' in parts or entry.name.lower().startswith(('license','copying','notice'))) and not entry.is_absolute():
+            if ('licenses' in parts or 'sbom' in parts or entry.name.lower().startswith(('license','copying','notice')) or entry.name.lower().endswith(('.spdx', '.spdx.json'))) and not entry.is_absolute():
                 source=Path(package.locate_file(entry))
                 if source.is_file():
                     relative=Path(*entry.parts)

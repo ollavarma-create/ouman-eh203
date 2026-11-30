@@ -92,6 +92,12 @@ testing. Test default simulator before connecting hardware. If a Windows driver
 is missing, mark hardware tests blocked and continue hardware-free testing.
 No private captures should be included with distributed candidates.
 
+## Third-party source and runtime notes
+
+See [SOURCE_AND_RUNTIME.md](SOURCE_AND_RUNTIME.md) for versioned upstream source
+locations and Windows runtime provenance. Both Linux and Windows remain intended
+release platforms. No separate commercial Visual Studio purchase is planned.
+
 ## Release gate
 
 - Both intended CI package jobs pass on the selected commit.

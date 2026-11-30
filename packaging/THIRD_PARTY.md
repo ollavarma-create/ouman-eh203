@@ -15,6 +15,10 @@ package versions and copyright files, not proof of exact binary provenance.
 
 ## Source and notices
 
+The [version-specific source and runtime notes](docs/SOURCE_AND_RUNTIME.md)
+identify the relevant upstream Qt source archives, Microsoft runtime origins
+and applicable distribution conditions. They apply to both platform candidates.
+
 - Application: https://github.com/ollavarma-create/ouman-eh203
 - Qt 6.10.3: https://download.qt.io/official_releases/qt/6.10/6.10.3/
 - Qt third-party notices: https://doc.qt.io/qt-6.10/licenses-used-in-qt.html
@@ -31,8 +35,9 @@ package versions and copyright files, not proof of exact binary provenance.
 - AppImage runtime includes statically linked third-party components:
   review the exact upstream build recipe, licenses and corresponding source,
   including libfuse: https://github.com/libfuse/libfuse
-- Windows Microsoft C++ runtime DLLs: redistribution subject to applicable
-  Microsoft terms: https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files
+- Windows Microsoft C++ runtime DLLs: Microsoft Distributable Code, not MIT.
+  See the applicable conditions and provenance in the source and runtime notes.
+  https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
 
 The source locations are starting points for identifying corresponding source;
 they are not a claim that exact wheel build inputs or source delivery have

@@ -18,6 +18,23 @@ contents inspected on 2026-11-30.
 This candidate is superseded by subsequent packaging/license changes. Do not
 reuse these hashes for later candidates.
 
+## Follow-up candidate — 3488103
+
+Both jobs passed in [46409245254](https://github.com/ollavarma-create/ouman-eh203/actions/runs/46409245254).
+The actual inner archives were inspected and their SHA-256 values matched the manifests:
+
+- Linux: `8b8ee2bf66fcd682985d279e396421b2f9daa11d92f1f1b60cdf0c5aa7057752`
+- Windows: `e8afe99d017d63324cb212c91555771a4ed8b61cf97a356779a92df1ba8f9aee`
+
+Both include the new notices and binary inventory. The Windows compilation
+report establishes the origin of all nine app-local Microsoft runtime files.
+GitHub's hosted-runner license clarification and Microsoft's REDIST documentation
+provide a basis for retaining them. The Python Windows binary license explicitly
+addresses onward distribution of Microsoft Distributable Code. See
+[SOURCE_AND_RUNTIME.md](SOURCE_AND_RUNTIME.md). There is no identified reason
+to abandon the Windows platform or remove the DLLs merely because of their
+presence. This does not constitute a legal certification.
+
 ## Observations
 
 | Component | Evidence and outstanding review |
@@ -39,15 +56,16 @@ build-host copyright files. This is not a complete attribution collection.
 
 ## Release gate
 
-- [ ] Rebuild and inspect both candidates after notice changes.
+- [x] Rebuild and inspect both candidates after initial notice changes (3488103).
 - [ ] Verify Qt/PySide/Shiboken exact corresponding source (including patches,
   build configuration and embedded third parties), and arrange source access
   meeting the applicable license terms at the binary distribution location.
 - [ ] Review complete Qt/PDFium and plugin attribution texts and include the
   required notices, not only a URL list.
 - [ ] Verify exact native-library provenance, notices, and any source delivery obligations.
-- [ ] Verify Windows runtime redistribution rights or remove the affected
-  binaries and document a supported external runtime prerequisite.
+- [ ] Confirm the final Windows runtime files remain within the documented
+  redistribution terms, including the conditions accompanying the Python and
+  Shiboken distributions. Retain the runtime unless a specific issue is found.
 - [ ] Verify complete AppImage runtime notices and corresponding source/relinking
   materials for its statically linked LGPL components.
 - [ ] Verify extracted-package library replacement and record build instructions.
