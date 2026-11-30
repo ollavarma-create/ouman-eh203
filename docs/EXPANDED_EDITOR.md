@@ -23,9 +23,15 @@ read the actual state before any new edit. The GUI indicates manual
 changes and LCD guidance. Multi-step writes still stop on unexpected
 readback; no automatic continuation or rollback is claimed.
 
-The 2.16 supported read profile can be inspected but is not authorized
-as a write target. The target 2.15 write restriction and isolated bench
-confirmation remain in force. No production writes.
+Firmware 2.15 remains the existing isolated bench profile. Other firmware
+versions may be assessed with a complete 256-ID capture, matching model,
+accepted IDs and exact payload lengths. Matching structure is not proof
+of field semantics or write behavior. The GUI explicitly warns and requires
+BENCH EXPERIMENTAL for each single-parameter trial. Full safety and
+post-write captures are required for these trials. A differing layout
+blocks writes. No production writes; loads must remain disconnected.
+Legacy single-probe and strict draft APIs retain their original scope.
+The restore dialog's target firmware policy is unchanged in this PR.
 
 ## Acceptance
 
@@ -39,4 +45,5 @@ confirmation remain in force. No production writes.
 - Verify grouping, search, manual-only guidance and enum presentation.
 - After power cycle capture again and compare. Do not publish private
   captures. Physical acceptance of newly exposed scalar candidates
-  remains pending; 2.16 write behavior is not established.
+  remains pending; non-2.15 write behavior is not established. Synthetic
+firmware-number changes in simulator tests are not physical evidence.
