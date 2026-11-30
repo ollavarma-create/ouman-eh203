@@ -75,10 +75,12 @@ def exchange(ser, pid):
             'captured_at': utc()}
 
 
-def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=None, cancelled=None):
+def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=None, cancelled=None, settings_profile=False):
     """Persist every response immediately, keeping partial failures for forensics."""
     if not 0 <= start <= end <= 255:
         raise ValueError('Invalid ID range')
+    if settings_profile and (quick or (start,end)!=(0,255)):
+        raise ValueError('Automatic settings profile requires the default ID range')
     if Path(destination).exists():
         raise FileExistsError(f'Capture target already exists: {destination}')
     output = {'schema': SCHEMA, 'created_at': utc(), 'finished_at': None,
@@ -88,6 +90,9 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
     if quick:
         ids = QUICK_IDS
         output['profile'] = 'eh203-2.15-bench-v1'
+    if settings_profile:
+        # Read identity once; reuse that response in the persisted capture.
+        ids = [1]
     atomic_json(destination, output)
     try:
         for pid in ids:
@@ -102,6 +107,14 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
                 atomic_json(destination, output)
                 raise
             output['records'][str(pid)] = rec
+            if settings_profile and pid == 1:
+                raw = bytes.fromhex(rec['data']) if rec['status']=='accepted' else b''
+                if len(raw)==31 and raw[4:7]==b'203' and raw[8]==215:
+                    ids.extend(i for i in QUICK_IDS if i!=1)
+                    output['profile']='eh203-2.15-bench-v1'
+                else:
+                    # Unverified write firmware needs full discovery evidence.
+                    ids.extend(i for i in range(256) if i!=1)
             atomic_json(destination, output)
             if progress is None:
                 print(f'ID {pid:3}: {rec["status"]}', flush=True)
@@ -117,7 +130,7 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
             except ValueError:
                 pass
         output['finished_at'] = utc()
-        output['complete'] = (len(output['records']) == len(ids) and all(
+        output['complete'] = ((not settings_profile or len(ids)>1) and len(output['records']) == len(ids) and all(
             record['status'] in ('accepted', 'rejected') for record in output['records'].values()))
         output['records_sha256'] = digest(output['records'])
         atomic_json(destination, output)

@@ -103,9 +103,10 @@ class CurvePlot(QWidget):
 
 class CurveEditor(QDialog):
     """Local draft only; no transport or write operations."""
-    def __init__(self, curve, outdoor, fi, parent=None):
+    def __init__(self, curve, outdoor, fi, parent=None, *, writable=False):
         super().__init__(parent)
         self.original, self.fi = curve, fi
+        self.writable = writable
         self.setWindowTitle("Säätökäyrän luonnos" if fi else "Heating curve draft")
         self.resize(650, 550)
         layout = QVBoxLayout(self)
@@ -137,6 +138,10 @@ class CurveEditor(QDialog):
         reset = QPushButton("Palauta alkuperäinen" if fi else "Reset draft")
         reset.clicked.connect(self.reset)
         layout.addWidget(reset)
+        self.apply_button = QPushButton("Hyväksy luonnos" if fi else "Accept draft")
+        self.apply_button.clicked.connect(self.accept)
+        self.apply_button.setVisible(writable)
+        layout.addWidget(self.apply_button)
         close = QPushButton("Sulje luonnos" if fi else "Close draft")
         close.clicked.connect(self.reject)
         layout.addWidget(close)
@@ -154,8 +159,11 @@ class CurveEditor(QDialog):
             a.setValue(max(self.fields[i-1][0].value()+1,min(self.fields[i+1][0].value()-1,x)))
         b.setValue(max(5,min(120,y)))
 
+    def points(self):
+        return tuple((a.value(),b.value()) for a,b in self.fields)
+
     def refresh(self,*_):
-        points = tuple((a.value(),b.value()) for a,b in self.fields)
+        points = self.points()
         ordered = all(a[0]<b[0] for a,b in zip(points,points[1:]))
         descending = all(a[1]>=b[1] for a,b in zip(points,points[1:]))
         valid = ordered and all(5<=y<=120 for x,y in points)
@@ -182,11 +190,12 @@ class CurveEditor(QDialog):
             msg += "\n" + ("Kirjoitusrajoitus: nykyisen validoidun kirjoitusalueen ulkopuolella (5-pistetila, 15–70 °C, laskeva tai vaakasuora)." if self.fi else "Write restriction: outside current validated write envelope (five-point mode, 15–70 °C, non-increasing).")
         if estimate is not None:
             msg += (" Arvio: " if self.fi else " Estimate: ")+f"{estimate:.1f} °C"
+        self.apply_button.setEnabled(self.writable and self.original.mode==0 and self.within_test_bounds and points!=self.original.active)
         self.info.setText(msg)
         self.plot.update()
 
 class CurvePage(QWidget):
-    def __init__(self, help_callback):
+    def __init__(self, help_callback, settings_callback=None):
         super().__init__()
         self.samples = {}
         self.connected = False
@@ -195,7 +204,6 @@ class CurvePage(QWidget):
         row = QHBoxLayout()
         layout.addLayout(row, 1)
         self.panels = []
-        self.edit_buttons = []
         for circuit in (1,2):
             group = QGroupBox(f"L{circuit}")
             box = QVBoxLayout(group)
@@ -204,10 +212,6 @@ class CurvePage(QWidget):
             box.addWidget(status)
             box.addWidget(plot, 1)
             box.addWidget(details)
-            edit = QPushButton()
-            edit.clicked.connect(lambda checked=False, p=plot: self.edit_curve(p))
-            box.addWidget(edit)
-            self.edit_buttons.append(edit)
             row.addWidget(group)
             self.panels.append((status,details,plot))
         self.note = QLabel()
@@ -215,6 +219,12 @@ class CurvePage(QWidget):
         self.legend = QLabel()
         layout.addWidget(self.legend)
         layout.addWidget(self.note)
+        self.settings_button = QPushButton()
+        self.settings_button.setEnabled(False)
+        self.settings_button.setVisible(settings_callback is not None)
+        if settings_callback is not None:
+            self.settings_button.clicked.connect(settings_callback)
+        layout.addWidget(self.settings_button)
         self.help = QPushButton()
         self.help.clicked.connect(lambda: help_callback(4))
         layout.addWidget(self.help, 0, Qt.AlignmentFlag.AlignRight)
@@ -223,19 +233,11 @@ class CurvePage(QWidget):
         self.timer.start(1000)
         self.translate("en")
 
-    def edit_curve(self, plot):
-        if plot.curve is not None:
-            dialog = CurveEditor(plot.curve,plot.outdoor,self.fi,self)
-            dialog.exec()
-            dialog.deleteLater()
-
     def translate(self, lang):
         self.fi = lang == "fi"
-        for button in self.edit_buttons:
-            button.setText('Muokkaa luonnosta' if self.fi else 'Edit draft')
+        self.settings_button.setText("Lue ja muokkaa lämmityskäyriä" if self.fi else "Read and edit heating curves")
         self.help.setText("Käsikirja" if self.fi else "Manual")
         self.legend.setText('<span style="color:#26965b">●</span> ' + ("Säätökäyrä" if self.fi else "Heating curve") + ' &nbsp; <span style="color:#d94b42">●</span> ' + ("Mitattu menovesi" if self.fi else "Measured supply") + ' &nbsp; <span style="color:#4389dc">●</span> ' + ("Laskennallinen tavoite" if self.fi else "Calculated target"))
-        self.note.setText("Vain luku. X-päätepisteet ja 3-pistekäyrän X-arvot perustuvat käsikirjaan." if self.fi else "Read only. Endpoint X and three-point X values follow the manual.")
         self.refresh()
 
     def begin(self):
@@ -252,6 +254,10 @@ class CurvePage(QWidget):
         self.refresh()
 
     def refresh(self):
+        if self.connected:
+            self.note.setText("Valvonta käynnissä. Pysäytä valvonta ennen käyrien muokkaamista." if self.fi else "Monitoring active. Stop monitoring before editing curves.")
+        else:
+            self.note.setText("Voit lukea ja muokata käyriä ilman käytönvalvontaa. Valitse kohdelaite tai varmuuskopiosimulaattori." if self.fi else "Read and edit curves without starting monitoring. Select a target controller or backup simulator.")
         now = datetime.now(timezone.utc)
         def fresh(key):
             item = self.samples.get(key)
@@ -268,7 +274,6 @@ class CurvePage(QWidget):
             curve = fresh(65+i)
             plot.fi = self.fi
             plot.curve = curve
-            self.edit_buttons[i].setEnabled(curve is not None)
             plot.outdoor = fresh(18)
             plot.supply = fresh(20 if i==0 else 26)
             plot.target = fresh("l1_target") if i==0 else None

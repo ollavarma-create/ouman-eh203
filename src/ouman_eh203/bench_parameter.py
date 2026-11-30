@@ -226,18 +226,22 @@ class Draft:
     steps: tuple    # (pid, before state, expected state)
     expanded: bool = False
     experimental_firmware: bool = False
+    curves: bool = False
 
 
-def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False):
+def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False, curves=False):
     """Validate the combined final state and group changes by wire block."""
     if experimental_firmware and not expanded:
         raise ValueError('Experimental firmware requires expanded editor')
     identity, state = _state(snapshot, experimental_firmware=experimental_firmware)
-    if set(values) - set(EDITOR_KEYS if expanded else DRAFT_KEYS):
+    if curves and not expanded:
+        raise ValueError('Curve writes require the expanded editor')
+    permitted = CURVE_KEYS if curves else EDITOR_KEYS if expanded else DRAFT_KEYS
+    if set(values) - set(permitted):
         raise ValueError('Parameter not authorized for physical bench editing')
     target = dict(state)
     changes = []
-    scalar_keys = DRAFT_KEYS + EXTRA_SCALAR_KEYS if expanded else DRAFT_KEYS
+    scalar_keys = () if curves else DRAFT_KEYS + EXTRA_SCALAR_KEYS if expanded else DRAFT_KEYS
     for key in scalar_keys:
         if key not in values:
             continue
@@ -297,17 +301,80 @@ def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=Fal
             steps.append((pid,tuple(current.items()),tuple(expected.items())))
             current=expected
         target=current
+    if curves:
+        if len({FIELD_MAP[key][0] for key in values})>1:
+            raise ValueError('One heating circuit per transaction')
+        for pid in (65,66):
+            data=bytearray(current[pid])
+            for key in CURVE_KEYS:
+                i,offset,width,signed,factor,_=FIELD_MAP[key]
+                if i!=pid or key not in values:
+                    continue
+                old=Decimal(int.from_bytes(data[offset:offset+width],'big',signed=signed))
+                value=Decimal(str(values[key]))
+                if not value.is_finite() or value!=value.to_integral_value():
+                    raise ValueError('Curve coordinates require whole degrees')
+                if value==old:
+                    continue
+                if not (-19<=value<=19 if signed else 15<=value<=70):
+                    raise ValueError('Curve coordinate outside validated bounds')
+                data[offset:offset+width]=int(value).to_bytes(width,'big',signed=signed)
+                changes.append((key,old,value))
+            if bytes(data)!=current[pid]:
+                candidate=dict(current)
+                candidate[pid]=bytes(data)
+                source={'records':{str(i):{'data':b.hex()} for i,b in candidate.items()}}
+                expected=propose(source,pid,current)
+                steps.append((pid,tuple(current.items()),tuple(expected.items())))
+                current=expected
+        target=current
     if experimental_firmware and (len(changes)>1 or len(steps)>1):
         raise ValueError('Unverified firmware: change only one parameter at a time')
     return Draft(identity, len(bytes.fromhex(snapshot['records']['1']['data'])),
-                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps), expanded, experimental_firmware)
+                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps), expanded, experimental_firmware, curves)
+
+
+CURVE_KEYS = tuple(k for k in FIELD_MAP if '_curve_' in k and not k.endswith('_type'))
+
+
+def curve_draft_preview(snapshot, pid, points, *, experimental_firmware=False):
+    from .curves import decode_curve
+    if pid not in (65,66):
+        raise ValueError('Unknown heating circuit')
+    original=decode_curve(block(snapshot,pid))
+    points=tuple(tuple(p) for p in points)
+    if original.mode!=0 or len(points)!=5 or points[0][0]!=-20 or points[-1][0]!=20:
+        raise ValueError('Five-point mode and fixed endpoints required')
+    prefix='l1' if pid==65 else 'l2'
+    values={f'{prefix}_curve_y{i+1}':y for i,(x,y) in enumerate(points)}
+    values.update({f'{prefix}_curve_x{i+1}':points[i][0] for i in (1,2,3)})
+    return draft_preview(snapshot,values,expanded=True,curves=True,experimental_firmware=experimental_firmware)
 
 
 def expanded_draft_preview(snapshot,values,*,experimental_firmware=False):
     return draft_preview(snapshot,values,expanded=True,experimental_firmware=experimental_firmware)
 
 
-def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None):
+# Release policy is narrower than the protocol write candidate set.
+# These scalar paths have recorded isolated physical readback evidence.
+# Site suitability and operation under connected loads are not certified.
+ROUTINE_KEYS = frozenset(('l1_room_setpoint','dhw_setpoint',
+                          'l1_parallel_shift','l2_parallel_shift'))
+
+
+def draft_write_policy(approved):
+    """Classify the *whole* proposed transaction, never just the selected row."""
+    keys={key for key,_,_ in approved.changes}
+    if approved.experimental_firmware:
+        return 'experimental_firmware'
+    if approved.expanded and keys and (
+            (approved.curves and keys <= set(CURVE_KEYS)) or
+            (not approved.curves and keys <= ROUTINE_KEYS)):
+        return 'routine'
+    return 'isolated'
+
+
+def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None, capture_delay=None, confirmation=None):
     notify = phase or (lambda *_: None)
     notify('check', 0)
     if Path(safety_path).resolve() == Path(journal_path).resolve():
@@ -319,11 +386,11 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     if not approved.steps:
         return None
     notify('backup', 0)
-    acquire(ser, safety_path, 0.25, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
+    acquire(ser, safety_path, 0.25 if capture_delay is None else capture_delay, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
     notify('check', 0)
     safety = load(safety_path)
     values = {key: new for key, _, new in approved.changes}
-    if draft_preview(safety, values, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware) != approved or _read(ser, approved) != dict(approved.before):
+    if draft_preview(safety, values, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves) != approved or _read(ser, approved) != dict(approved.before):
         raise ValueError('Target changed during safety backup')
     entries = [dict(id=pid, status='not_started', tx=write_frame(pid, dict(after)[pid]).hex(),
                     before={str(i): b.hex() for i,b in before},
@@ -333,6 +400,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                    target_identity=approved.identity.hex(), safety=str(safety_path),
                    safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
                    experimental_firmware=approved.experimental_firmware,
+                   write_policy=draft_write_policy(approved), confirmation=confirmation,
                    changes=[dict(key=k, old=str(o), new=str(n)) for k,o,n in approved.changes],
                    entries=entries, status='running', persistence_verified=False)
     def save():
@@ -378,7 +446,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
         # Fresh observed capture for display; not a synthetic or modified backup.
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
-        result = acquire(ser, post_path, 0.05, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
+        result = acquire(ser, post_path, 0.05 if capture_delay is None else capture_delay, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
         _, final_state = _state(result, experimental_firmware=approved.experimental_firmware)
         if block_identity(result) != approved.identity or final_state != final_expected:
             raise ValueError('Final capture mismatch')
@@ -394,11 +462,14 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
 
 def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
                   confirmation, progress=None, phase=None):
-    required = 'BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
-    if confirmation != required:
-        raise ValueError('Isolated controller confirmation '+required+' required')
-    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware) != approved:
+    policy=draft_write_policy(approved)
+    allowed={'BENCH EXPERIMENTAL'} if policy=='experimental_firmware' else {'BENCH'}
+    if policy=='routine':
+        allowed.add('APPLY')
+    if confirmation not in allowed:
+        raise ValueError('Controller confirmation required: '+ ' or '.join(sorted(allowed)))
+    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves) != approved:
         raise ValueError('Modified preview')
     with open_serial(port) as ser:
         return _apply_draft(ser, approved, safety_path, journal_path,
-                            settle=lambda: time.sleep(5), progress=progress, phase=phase)
+                            settle=lambda: time.sleep(5), progress=progress, phase=phase, confirmation=confirmation)
