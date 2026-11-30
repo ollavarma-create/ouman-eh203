@@ -156,8 +156,7 @@ def _apply(ser, approved, safety_path, journal_path, *, settle, progress=None):
     journal = dict(schema='ouman.eh203.bench-parameter.v1', created_at=utc(),
                    key=approved.key, old=str(approved.old), value=str(approved.value),
                    target_identity=approved.identity.hex(), id=approved.pid,
-                   safety=str(safety_path), safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
-                   experimental_firmware=approved.experimental_firmware,
+                   safety=str(safety_path), safety_sha256=safety['records_sha256'], safety_profile=safety['profile'],
                    before={str(i): b.hex() for i, b in before.items()},
                    expected={str(i): b.hex() for i, b in after.items()},
                    tx=tx.hex(), status='write_outcome_unknown', persistence_verified=False)
@@ -332,7 +331,8 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                for pid,before,after in approved.steps]
     journal = dict(schema='ouman.eh203.bench-draft.v1', created_at=utc(),
                    target_identity=approved.identity.hex(), safety=str(safety_path),
-                   safety_sha256=safety['records_sha256'], safety_profile=safety['profile'],
+                   safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
+                   experimental_firmware=approved.experimental_firmware,
                    changes=[dict(key=k, old=str(o), new=str(n)) for k,o,n in approved.changes],
                    entries=entries, status='running', persistence_verified=False)
     def save():
