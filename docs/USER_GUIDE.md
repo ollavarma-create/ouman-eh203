@@ -2,7 +2,7 @@
 
 [Suomeksi](KAYTTOOHJE.md) · [Project README](../README.md) · [Alpha testing](ALPHA_TESTING.md)
 
-Version 0.1.0a1 is an independent desktop alpha for the Ouman EH-203. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
+Version 0.1.0a2 is an independent desktop alpha for the Ouman EH-203. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
 
 ## 1. Installation and connection
 
