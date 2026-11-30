@@ -234,8 +234,8 @@ def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=Fal
     if experimental_firmware and not expanded:
         raise ValueError('Experimental firmware requires expanded editor')
     identity, state = _state(snapshot, experimental_firmware=experimental_firmware)
-    if curves and (not expanded or experimental_firmware):
-        raise ValueError('Curve writes require the validated 2.15 bench profile')
+    if curves and not expanded:
+        raise ValueError('Curve writes require the expanded editor')
     permitted = CURVE_KEYS if curves else EDITOR_KEYS if expanded else DRAFT_KEYS
     if set(values) - set(permitted):
         raise ValueError('Parameter not authorized for physical bench editing')
@@ -337,7 +337,7 @@ def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=Fal
 CURVE_KEYS = tuple(k for k in FIELD_MAP if '_curve_' in k and not k.endswith('_type'))
 
 
-def curve_draft_preview(snapshot, pid, points):
+def curve_draft_preview(snapshot, pid, points, *, experimental_firmware=False):
     from .curves import decode_curve
     if pid not in (65,66):
         raise ValueError('Unknown heating circuit')
@@ -348,7 +348,7 @@ def curve_draft_preview(snapshot, pid, points):
     prefix='l1' if pid==65 else 'l2'
     values={f'{prefix}_curve_y{i+1}':y for i,(x,y) in enumerate(points)}
     values.update({f'{prefix}_curve_x{i+1}':points[i][0] for i in (1,2,3)})
-    return draft_preview(snapshot,values,expanded=True,curves=True)
+    return draft_preview(snapshot,values,expanded=True,curves=True,experimental_firmware=experimental_firmware)
 
 
 def expanded_draft_preview(snapshot,values,*,experimental_firmware=False):
