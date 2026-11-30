@@ -7,9 +7,9 @@ from PySide6.QtCore import QThread, Signal, QStandardPaths
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QPushButton, QInputDialog, QTableWidget, QTableWidgetItem,
     QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
-from .backup import acquire, verify_file, known_fields
+from .backup import acquire, verify_read_profile, known_fields, firmware_version
 from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_limits,
-    expanded_draft_preview as draft_preview, execute_draft)
+    PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft)
 from .metadata import PARAMETERS
 from .transport import open_serial
 
@@ -30,7 +30,7 @@ class BenchWorker(QThread):
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
                     result = acquire(ser, self.path, 0.05, quick=True, progress=self.progress.emit)
-                verify_file(result)
+                verify_read_profile(result)
                 self.outcome.emit(result, str(self.path))
             else:
                 result = execute_draft(self.port, self.snapshot, self.approved,
@@ -46,6 +46,7 @@ class BenchParameterDialog(QDialog):
         super().__init__(parent)
         self.port, self.lang = port, lang
         self.worker = self.snapshot = None
+        self.write_supported = False
         self.phase_text = ''
         self.original = {}
         self.observed = {}
@@ -56,8 +57,8 @@ class BenchParameterDialog(QDialog):
         self.setWindowTitle(self.t('Laitteen asetukset', 'Controller settings'))
         self.resize(940, 620)
         layout = QVBoxLayout(self)
-        warning = QLabel(self.t('Kokeellinen: vain eristetty EH-203 2.15, kuormat irrotettu. Kynä muuttaa vain paikallista luonnosta.',
-                                'Experimental: isolated EH-203 2.15 only, loads disconnected. Pencil edits only the local draft.'))
+        warning = QLabel(self.t('Kokeelliset kirjoitukset: vain eristetty EH-203 2.15, kuormat irrotettu. Kynä muuttaa vain paikallista luonnosta.',
+                                'Experimental writes: isolated EH-203 2.15 only, loads disconnected. Pencil edits only the local draft.'))
         warning.setWordWrap(True)
         layout.addWidget(warning)
         self.read_button = QPushButton(self.t('Lue testilaite', 'Read bench controller'))
@@ -208,7 +209,7 @@ class BenchParameterDialog(QDialog):
         self.read_button.setEnabled(idle)
         self.close_button.setEnabled(idle)
         for pencil in self.pencils.values():
-            pencil.setEnabled(idle and self.snapshot is not None)
+            pencil.setEnabled(idle and self.snapshot is not None and self.write_supported)
         self.discard_button.setEnabled(idle and self.dirty())
         self.apply_button.setEnabled(idle and self.approved is not None and bool(self.approved.steps))
 
@@ -226,6 +227,9 @@ class BenchParameterDialog(QDialog):
                 self.table.setItem(row, column, item)
         if self.snapshot is None:
             self.validation.clear()
+        elif not self.write_supported:
+            self.validation.setText(self.t('Firmware '+firmware_version(self.snapshot)+': vain luku; kirjoitusprofiilia ei ole varmennettu.',
+                'Firmware '+firmware_version(self.snapshot)+': read only; write profile is not validated.'))
         else:
             try:
                 self.approved = draft_preview(self.snapshot, self.values)
@@ -237,10 +241,26 @@ class BenchParameterDialog(QDialog):
         self.controls()
 
     def edit(self, key):
-        if self.worker is not None or self.snapshot is None or key not in EDITOR_KEYS:
+        if self.worker is not None or self.snapshot is None or not self.write_supported or key not in EDITOR_KEYS:
             return
         factor, unit = FIELD_MAP[key][-2:]
         low, high = editor_limits(key)
+        if unit=='enum' and key in EXACT_EDITOR_KEYS:
+            old,new=map(Decimal,PROBE_TRANSITIONS[key])
+            if self.original[key] not in (old,new):
+                self.show_manual(key)
+                return
+            choices=[self.original[key]]
+            if self.original[key]==old and new!=old:
+                choices.append(new)
+            labels=[self.display_value(key,v) for v in choices]
+            selected,ok=QInputDialog.getItem(self,self.windowTitle(),
+                self.label(key)+'\n'+self.manual_hint(key),labels,
+                choices.index(self.values[key]) if self.values[key] in choices else 0,False)
+            if ok:
+                self.values[key]=choices[labels.index(selected)]
+                self.refresh()
+            return
         value, ok = QInputDialog.getText(self, self.windowTitle(),
             self.label(key) + (f' ({unit})' if unit else '') + '\n' +
             self.t('Kirjoitusalue / siirtymä', 'Write range / transition') + f': {low}…{high}\n' +
@@ -265,10 +285,13 @@ class BenchParameterDialog(QDialog):
 
     def set_snapshot(self, snapshot):
         self.snapshot = snapshot
-        fields = {} if snapshot is None else known_fields(snapshot)['fields']
+        self.write_supported = snapshot is not None and firmware_version(snapshot)=='2.15'
+        fields = {} if snapshot is None else known_fields(snapshot,read_only_profile=True)['fields']
         self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
         self.original = {key: self.observed[key] for key in EDITOR_KEYS} if snapshot is not None else {}
         self.values = dict(self.original)
+        if snapshot is not None and not self.write_supported:
+            self.only_editable.setChecked(False)
         self.refresh()
 
     def capture(self):
