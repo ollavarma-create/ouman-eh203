@@ -4,7 +4,7 @@ from serial.tools.list_ports import comports
 from pathlib import PurePath, Path
 from .offline_gui import OfflinePage
 from threading import Event
-from .backup import acquire, verify_read_profile, firmware_version, load
+from .backup import acquire, inspection_profile, firmware_version, load
 from .monitoring import OperationManager
 from .dashboard import Dashboard
 from .curve_gui import CurvePage
@@ -80,7 +80,7 @@ class BackupWorker(QThread):
             if not result['complete']:
                 self.outcome.emit("partial", self.path)
                 return
-            verify_read_profile(result)
+            inspection_profile(result)
             self.outcome.emit("verified", self.path)
         except Exception as exc:
             self.outcome.emit("error", str(exc))
