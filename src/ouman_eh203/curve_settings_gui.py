@@ -30,7 +30,7 @@ class CurveWorker(BenchWorker):
         try:
             if self.approved is None:
                 self.phase.emit('initial_capture',0)
-                result=acquire(self.sim,self.path,0,quick=True,progress=self.progress.emit)
+                result=acquire(self.sim,self.path,0,settings_profile=True,progress=self.progress.emit)
                 verify_read_profile(result)
                 self.outcome.emit(result,str(self.path))
             else:
