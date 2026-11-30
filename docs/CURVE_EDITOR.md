@@ -20,7 +20,9 @@ monitored blocks and final observed capture are required. No automatic retry.
 An acknowledged but unchanged write is reported as not applied. Uncertain
 or unexpected readback interrupts the operation.
 
-Physical writes still require an isolated target with loads disconnected.
+Five-point curve edits on the bench-tested 2.15 profile use normal
+button confirmation, with a site-limit and functional-verification notice.
+Unverified firmware still requires an isolated target with loads disconnected.
 For firmware other than 2.15, require a complete matching discovery layout,
 one changed coordinate at a time, and explicit BENCH EXPERIMENTAL confirmation.
 Matching layout does not establish semantic or physical compatibility.
@@ -28,7 +30,9 @@ The backup simulator uses the same guarded transaction without a physical
 port. Simulated writes are not evidence of firmware acceptance.
 
 UI terms use target controller rather than bench controller where applicable.
-No production-write authorization is added. Restore firmware policy is unchanged.
+Connected-load functional acceptance has not been demonstrated. The
+limited alpha authorization for routine edits is not a safety certification.
+Restore firmware policy and isolation confirmation are unchanged.
 
 ## Physical acceptance
 
@@ -36,7 +40,7 @@ No production-write authorization is added. Restore firmware policy is unchanged
 2. On the isolated 2.15 target with both curves in five-point mode, stop
    monitoring and open the Heating curves settings.
 3. Read settings, change one L1 point by a small amount inside the validated
-   envelope, accept draft, preview and confirm BENCH.
+   envelope, accept draft, preview and confirm the change.
 4. Verify the fresh curve, LCD and journal; ensure L2 is unchanged.
 5. Repeat for L2, then check persistence after restart with a fresh capture.
 6. Verify that invalid order, ascending curves and three-point writes are
@@ -60,5 +64,5 @@ ID1 response. Firmware 2.15 uses the established 72-ID profile without
 repeating ID1. Other firmware retains full 256-ID discovery for the
 experimental write policy. Profile validation remains mandatory; a mismatch
 blocks editing. Explicit full backups and write-time safety/post-write
-captures are unchanged. The physical curve editor presents its isolation
-requirement at write confirmation instead of in the read-only view.
+captures are unchanged. The physical curve editor presents risk-specific requirements at write
+confirmation instead of in the read-only view.
