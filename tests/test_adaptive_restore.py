@@ -142,8 +142,8 @@ class AdaptiveRestoreTests(unittest.TestCase):
             'dhw_high_alarm': {'before':'65','after':'70'}})
         self.set_byte(self.desired,1,8,217)
         unknown = self.capture(self.desired,'unknown')
-        with self.assertRaisesRegex(ValueError,'Unknown read profile'):
-            compare(self.current,unknown,read_only_profile=True)
+        report = compare(self.current,unknown,read_only_profile=True)
+        self.assertEqual(report['known_field_changes'], {'dhw_high_alarm': {'before':'65','after':'70'}})
 
 
 if __name__ == '__main__':
