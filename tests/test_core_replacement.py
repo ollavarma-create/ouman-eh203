@@ -41,4 +41,8 @@ class ReplacementTests(unittest.TestCase):
         b=a[:8]+bytes((218,))
         self.assertTrue(compatibility(a,b)['firmware_mismatch'])
         with self.assertRaises(ValueError):
-            authorize(a,b,allow_firmware_mismatch=True)
+            authorize(a,b)
+        self.assertTrue(authorize(a,b,allow_firmware_mismatch=True)['experimental'])
+        with self.assertRaises(ValueError):
+            authorize(b,b)
+        self.assertTrue(authorize(b,b,allow_firmware_mismatch=True)['experimental'])
