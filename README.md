@@ -8,7 +8,7 @@ The project aims to extend the useful life of existing heating controllers. It u
 
 ## Status: desktop alpha 0.1.0a1
 
-The Python/PySide6 desktop application is implemented. The first public desktop packages are being prepared; see [Releases](https://github.com/ollavarma-create/ouman-eh203/releases) for availability. Linux x86-64 AppImage and Windows x64 portable candidates have passed automated package smoke tests and manual startup on Fedora and Windows 11. Windows physical serial communication remains unverified because the available legacy PL2303HXA adapter lacks a supported driver. Public binary distribution remains subject to the license review. See [desktop packaging and candidate testing](docs/PACKAGING.md) for CI builds and the release gate.
+The first public desktop alpha was published on 30 November 2026: **[Download v0.1.0a1](https://github.com/ollavarma-create/ouman-eh203/releases/tag/v0.1.0a1)** (pre-release). Linux x86-64 AppImage and Windows x64 portable builds are available. Both platforms passed automated package smoke tests and manual startup on Fedora and Windows 11. Windows physical serial communication remains unverified because the available legacy PL2303HXA adapter lacks a supported driver. See [desktop packaging and testing](docs/PACKAGING.md) for the test scope, and [third-party license review](docs/BINARY_LICENSE_AUDIT.md) for remaining distribution-related review items.
 
 Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests before packaging on 30 November 2026; later CI added packaging and TLS regressions. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
@@ -25,7 +25,14 @@ Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2
 | Simulation | Built-in read-only demonstration and editable simulator based on a supported 2.15 backup |
 | Documentation | Finnish/English interface, contextual manufacturer manual references, PDF import/download |
 
-## Get started
+## Download and get started
+
+Download the appropriate ZIP from the [alpha release](https://github.com/ollavarma-create/ouman-eh203/releases/tag/v0.1.0a1) and check its SHA-256 against the matching published manifest. Extract the outer ZIP first.
+
+- **Linux x86-64:** make the extracted `.AppImage` executable (`chmod +x`) and run it.
+- **Windows x64:** extract the inner portable ZIP into its own folder, then run `OumanEH203Manager.exe` from that folder. Keep the accompanying files together.
+
+See the [packaging notes](docs/PACKAGING.md) for checksum verification and platform-specific details. No physical controller is required for the initial simulator test.
 
 1. Try **Default simulator** → **Start monitoring** without connecting any hardware.
 2. For a real controller, select **Serial port** (startup default), connect a suitable true RS-232 adapter, select its port, and choose **Probe connection**.
@@ -33,7 +40,7 @@ Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2
 4. Open **Configuration** → **Take backup** and save the complete JSON privately before considering any change.
 5. Read the [user guide](docs/USER_GUIDE.md), especially the write restrictions and recovery section. Finnish instructions: [Käyttöohje](docs/KAYTTOOHJE.md).
 
-The native protocol uses **4800 baud, 8N1**, no flow control. It is not Modbus RTU. A USB–TTL cable is not a suitable direct connection. See [hardware notes](docs/HARDWARE.md). Windows requires a functioning driver for the specific USB–RS232 adapter. Unsigned Windows candidates may be blocked by Smart App Control or warned about by SmartScreen; see the [packaging notes](docs/PACKAGING.md#windows-security-and-adapters).
+The native protocol uses **4800 baud, 8N1**, no flow control. It is not Modbus RTU. A USB–TTL cable is not a suitable direct connection. See [hardware notes](docs/HARDWARE.md). Windows requires a functioning driver for the specific USB–RS232 adapter. Unsigned Windows builds may be blocked by Smart App Control or warned about by SmartScreen; see the [packaging notes](docs/PACKAGING.md#windows-security-and-adapters).
 
 ### Run from source
 
