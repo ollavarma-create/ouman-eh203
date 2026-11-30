@@ -168,7 +168,7 @@ jobs:
           "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii output/SHA256SUMS.txt
 
       - name: Upload tested candidate
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: eh203-${{ env.APP_VERSION }}-${{ matrix.platform }}
           path: output/
@@ -178,7 +178,7 @@ jobs:
 
       - name: Upload build diagnostics
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: eh203-build-diagnostics-${{ matrix.platform }}
           path: |
