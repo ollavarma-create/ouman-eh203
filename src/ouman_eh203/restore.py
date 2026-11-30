@@ -60,7 +60,7 @@ def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=Fa
 def block_identity(s):
     return bytes.fromhex(s['records']['1']['data'])[:9]
 
-def build(source,before,*,persist_curves=False,adaptive=False):
+def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=()):
     state=dict(before)
     steps=[]
     def add(pid,expected,force=False):
@@ -82,6 +82,8 @@ def build(source,before,*,persist_curves=False,adaptive=False):
             add(65,expected)
             persist_curves=True
     for pid in ORDER:
+        if pid in skip_ids:
+            continue
         try:
             expected=propose(source,pid,state)
         except ValueError:
@@ -207,6 +209,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
         if journal is not None:
             atomic_json(journal_path,journal)
     steps=[(p,dict(b),dict(e)) for p,b,e in steps]
+    not_applied=set()
     for index,(pid,before,expected) in enumerate(steps):
         notify('check_step',index+1,total,pid)
         if decode(exchange(sim,request(1)),1,len(bytes.fromhex(source['records']['1']['data'])))[:9]!=actual:
@@ -230,6 +233,23 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
             return read()
         observed=write_and_observe(entry, send=send,
             acknowledge=lambda rx: decode(rx,pid,0), settle=wait, read=readback, save=save)
+        if (adaptive and pid in (13,16,47) and observed==before and observed!=expected):
+            # Valid ACK followed by an unchanged monitored state: do not retry
+            # this block. Only resume if the remaining authorized payloads
+            # are identical after re-planning from actual readback.
+            not_applied.add(pid)
+            entry['status']='not_applied'
+            save()
+            remaining=build(source,observed,adaptive=True,skip_ids=not_applied)
+            approved=[(p,e[p]) for p,_,e in steps[index+1:] if p not in not_applied]
+            if [(p,e[p]) for p,_,e in remaining]!=approved:
+                raise ValueError('Unapplied write requires new authorization')
+            entry['replanned_ids']=[p for p,_,_ in remaining]
+            steps[index+1:]=remaining
+            total=len(steps)
+            save()
+            notify('not_applied',index+1,total,pid)
+            continue
         if pid==65 and before[65][0]==1 and expected[65][0]==0:
             # Validate every sample; only intermediate Y coordinates may drift.
             def validate(sample):
@@ -281,9 +301,12 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
         save()
         notify('verified',index+1,total,pid)
     notify('final_check',total,total,0)
+    if adaptive and decode(exchange(sim,request(1)),1,len(bytes.fromhex(source['records']['1']['data'])))[:9]!=actual:
+        raise ValueError('Target identity changed before final readback')
     result=read()
     if adaptive:
         report=restore_report(source,result)
+        report['not_applied_ids']=sorted(not_applied)
     elif build(source,result):
         raise ValueError('Final state still requires restore')
     if journal is not None:
