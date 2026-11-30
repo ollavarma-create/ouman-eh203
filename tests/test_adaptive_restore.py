@@ -33,7 +33,7 @@ class AdaptiveRestoreTests(unittest.TestCase):
             journal_path=self.directory / 'journal.json')
 
     def test_relay_and_routing_do_not_block_independent_alarm(self):
-        self.set_byte(self.desired, 44, 10, 5)
+        self.set_byte(self.desired, 44, 9, 3)
         self.set_byte(self.desired, 17, 7, 12)
         self.set_byte(self.desired, 16, 6, 70)
         source = self.capture(self.desired, 'source')
@@ -79,12 +79,45 @@ class AdaptiveRestoreTests(unittest.TestCase):
         self.assertEqual([e['status'] for e in entries], ['not_applied','verified'])
 
     def test_manual_only_plan(self):
-        self.set_byte(self.desired, 44, 10, 5)
+        self.set_byte(self.desired, 44, 9, 3)
         source = self.capture(self.desired, 'source')
         report = adaptive_preview(source, self.current)
         self.assertEqual(report['status'], 'manual_only')
         self.assertEqual(report['steps'], [])
         self.assertEqual(report['projected']['remaining'], 1)
+
+
+    def test_exact_pump_sequence_uses_same_dependencies_as_single_field_probe(self):
+        from ouman_eh203.bench_parameter import exact_probe_proposal
+        for pid, offset, value in ((44,10,5),(44,8,25),(12,22,0)):
+            self.set_byte(self.desired,pid,offset,value)
+        source = self.capture(self.desired,'source')
+        steps = adaptive_plan(source,self.current)
+        self.assertEqual([pid for pid,_,_ in steps], [44,44,12])
+        # Emulate only the three individually observed exact transitions;
+        # the generic simulator does not model these dependencies.
+        def apply(pid,data):
+            for key,value in (('r1_config',5),('pump_summer_threshold',25),
+                              ('l1_summer_valve_close',0)):
+                try:
+                    actual, expected = exact_probe_proposal(self.sim.blocks,key,value)
+                except ValueError:
+                    continue
+                if pid==actual and data==expected[pid]:
+                    self.sim.blocks = expected
+                    return True
+            return False
+        with patch.object(self.sim,'apply',side_effect=apply):
+            report = self.run_restore(source,steps)
+        self.assertTrue(report['complete'])
+        self.assertEqual(self.sim.blocks[44][8:11], bytes([25,0,5]))
+        self.assertEqual(self.sim.blocks[12][22],0)
+
+    def test_pump_group_not_started_when_threshold_transition_is_unknown(self):
+        self.set_byte(self.desired,44,10,5)
+        self.set_byte(self.desired,44,8,20)
+        source = self.capture(self.desired,'source')
+        self.assertEqual(adaptive_plan(source,self.current),[])
 
 
 if __name__ == '__main__':
