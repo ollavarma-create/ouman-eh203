@@ -1,0 +1,45 @@
+# Heating curve editor (B5)
+
+The Heating curves page retains live read-only visualization. Stop monitoring
+before opening Read and edit heating curves. Select a serial port or a loaded
+backup simulator. The dedicated dialog reads a fresh capture; the user can
+edit L1 or L2 numerically or drag the points. Green shows the observed curve,
+orange the local draft. Accepting a draft does not transmit anything.
+
+The shared draft transaction uses the restore validator for ID65/66:
+five-point mode on both circuits, fixed -20/+20 °C endpoints, increasing X,
+non-increasing Y, integer degrees and the existing 15–70 °C bench envelope.
+One circuit per transaction. Preserve unknown bytes and verify ID12/14
+mirror updates. Three-point curves may be viewed or explored as drafts;
+changing curve type or writing three-point curves is not authorized here.
+
+A fresh safety backup, stale-state/identity checks, journal, readback of all
+monitored blocks and final observed capture are required. No automatic retry.
+An acknowledged but unchanged write is reported as not applied. Uncertain
+or unexpected readback interrupts the operation.
+
+Physical writes still require an isolated target with loads disconnected.
+For firmware other than 2.15, require a complete matching discovery layout,
+one changed coordinate at a time, and explicit BENCH EXPERIMENTAL confirmation.
+Matching layout does not establish semantic or physical compatibility.
+The backup simulator uses the same guarded transaction without a physical
+port. Simulated writes are not evidence of firmware acceptance.
+
+UI terms use target controller rather than bench controller where applicable.
+No production-write authorization is added. Restore firmware policy and
+capture performance optimization are unchanged.
+
+## Physical acceptance
+
+1. Run the full unit suite and Qt regressions.
+2. On the isolated 2.15 target with both curves in five-point mode, stop
+   monitoring and open the Heating curves settings.
+3. Read settings, change one L1 point by a small amount inside the validated
+   envelope, accept draft, preview and confirm BENCH.
+4. Verify the fresh curve, LCD and journal; ensure L2 is unchanged.
+5. Repeat for L2, then check persistence after restart with a fresh capture.
+6. Verify that invalid order, ascending curves and three-point writes are
+   blocked. Test the backup simulator separately.
+
+Do not publish private captures. Physical acceptance of this new GUI path
+and non-2.15 firmware writes remains pending.
