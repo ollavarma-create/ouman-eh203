@@ -113,7 +113,7 @@ class Window(QMainWindow):
         self.scenario_path = ""
         self.snapshot_button = QPushButton()
         self.snapshot_button.clicked.connect(self.choose_snapshot)
-        self.port = QLineEdit(self.settings.value("port", "/dev/ttyUSB0"))
+        self.port = QLineEdit(self.settings.value("port", "" if sys.platform == "win32" else "/dev/ttyUSB0"))
         self.port.setEnabled(False)
         self.port.setMinimumWidth(140)
         self.connect_button = QPushButton()

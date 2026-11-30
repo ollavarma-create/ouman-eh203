@@ -1,15 +1,22 @@
 """User-initiated manual acquisition; no bundled PDFs or background updates."""
 import hashlib
 import os
+import ssl
+import sys
 from pathlib import Path
 import tempfile
 from urllib.parse import urlsplit
-from urllib.request import build_opener, HTTPRedirectHandler
+from urllib.request import build_opener, HTTPRedirectHandler, HTTPSHandler
 from PySide6.QtPdf import QPdfDocument
 
 DEFAULT_URLS = {lang: f"https://ouman.fi/documentbank/EH-203__manual__{lang}.pdf"
                 for lang in ("fi", "en")}
 MAX_BYTES = 20 * 1024 * 1024
+LINUX_CA_BUNDLES = (
+    Path('/etc/pki/tls/certs/ca-bundle.crt'),  # Fedora / RHEL
+    Path('/etc/ssl/certs/ca-certificates.crt'),  # Debian / Ubuntu / others
+    Path('/etc/ssl/cert.pem'),
+)
 
 def validate_url(url):
     p = urlsplit(url)
@@ -28,9 +35,26 @@ def bounded_read(stream):
         raise ValueError("PDF exceeds 20 MiB")
     return data
 
+def manual_tls_context():
+    """Use the host trust store rather than the build machine's OpenSSL path.
+
+    Explicit OpenSSL environment overrides retain their normal semantics.
+    Windows and other platforms use Python's default trust discovery.
+    Never disable certificate or hostname verification.
+    """
+    if sys.platform.startswith('linux') and not (
+            'SSL_CERT_FILE' in os.environ or 'SSL_CERT_DIR' in os.environ):
+        for bundle in LINUX_CA_BUNDLES:
+            if bundle.is_file():
+                return ssl.create_default_context(cafile=str(bundle))
+    return ssl.create_default_context()
+
+
 def acquire(source, remote=False):
     if remote:
-        with build_opener(HTTPSRedirect()).open(validate_url(source), timeout=15) as stream:
+        url = validate_url(source)
+        opener = build_opener(HTTPSRedirect(), HTTPSHandler(context=manual_tls_context()))
+        with opener.open(url, timeout=15) as stream:
             return bounded_read(stream)
     with open(source, "rb") as stream:
         return bounded_read(stream)

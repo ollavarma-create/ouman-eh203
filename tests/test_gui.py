@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -27,6 +28,10 @@ class GuiTests(unittest.TestCase):
             self.assertTrue(window.port.isEnabled())
             self.assertIsNone(window.session)
             self.assertIsNone(window.worker)
+            if sys.platform == "win32":
+                self.assertEqual(window.port.text(), "")
+                self.assertFalse(window.backup_button.isEnabled())
+            window.port.setText("COM3" if sys.platform == "win32" else "/dev/ttyUSB0")
             window.mode.setCurrentIndex(window.mode.findData("demo"))
             self.assertFalse(window.port.isEnabled())
             self.assertFalse(window.backup_button.isEnabled())
@@ -54,6 +59,7 @@ class GuiTests(unittest.TestCase):
                 self.assertTrue(window.write_group.isHidden())
                 self.assertTrue(window.use_backup_button.isHidden())
                 window.mode.setCurrentIndex(window.mode.findData("serial"))
+                window.port.setText("COM3" if sys.platform == "win32" else "/dev/ttyUSB0")
                 self.assertFalse(window.backup_group.isHidden())
                 self.assertFalse(window.write_group.isHidden())
                 self.assertTrue(window.edit_button.isHidden())
@@ -92,6 +98,7 @@ class GuiTests(unittest.TestCase):
             window = Window(QSettings(directory + "/test.ini", QSettings.Format.IniFormat))
             try:
                 window.mode.setCurrentIndex(window.mode.findData("serial"))
+                window.port.setText("COM3" if sys.platform == "win32" else "/dev/ttyUSB0")
                 fixture = Path(__file__).parent / 'fixtures/eh203_215/factory_reset_pass1.json'
                 self.assertTrue(window.open_configuration_path(fixture))
                 # Simulate ownership without starting a real serial worker.
@@ -172,6 +179,7 @@ class GuiTests(unittest.TestCase):
                 source = Path(directory)/'different-firmware.json'
                 acquire(sim,source,0)
                 window.mode.setCurrentIndex(window.mode.findData("serial"))
+                window.port.setText("COM3" if sys.platform == "win32" else "/dev/ttyUSB0")
                 self.assertTrue(window.open_configuration_path(fixture))
                 self.assertTrue(window.offline.compare_path(source))
                 self.assertEqual(window.offline.report['known_field_changes'],{})

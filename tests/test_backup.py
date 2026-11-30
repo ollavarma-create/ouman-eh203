@@ -1,11 +1,14 @@
 """Tests for strictly read-only full ID backup and comparison."""
+import json
+import os
 import sys
 import tempfile
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research" / "scripts"))
-from backup import acquire, classify, compare, digest, known_fields, request, verify_file, read_exact, FIELDS as RESEARCH_FIELDS
+from backup import atomic_json, acquire, classify, compare, digest, known_fields, request, verify_file, read_exact, FIELDS as RESEARCH_FIELDS
 from ouman_eh203.registry import FIELDS as CORE_FIELDS
 
 
@@ -52,6 +55,18 @@ class FakeSerial:
 
 
 class BackupTests(unittest.TestCase):
+    def test_windows_atomic_json_flushes_file_and_replaces(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'capture.json'
+            atomic_json(path, {'status': 'running'})
+            with patch('backup.sys.platform', 'win32'), \
+                 patch('backup.os.fsync', wraps=os.fsync) as sync:
+                atomic_json(path, {'status': 'complete'})
+                self.assertEqual(sync.call_count, 1)
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8')),
+                             {'status': 'complete'})
+            self.assertEqual(list(Path(d).iterdir()), [path])
+
     def test_request_is_canonical_read_only(self):
         self.assertEqual(request(18).hex(), '028102001295')
         self.assertEqual(request(255).hex(), '02810200ff82')

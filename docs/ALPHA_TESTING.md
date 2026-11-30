@@ -40,6 +40,22 @@ Use the adapter manufacturer's matching driver. Do not install untrusted driver 
 Continue levels A and B even when no adapter is available. Record the physical connection as
 **blocked by driver/hardware**, not passed or failed by the application.
 
+## Recorded acceptance observations — 2026-11-30
+
+Candidate commit `25de4fd925568508229ecf91a26e464ffa58e5ae`,
+Desktop packages run 46403671713:
+
+| Environment | Observed | Remaining limits |
+| --- | --- | --- |
+| Fedora KDE, x86-64 | AppImage starts; manual PDF import and HTTPS download work after the CA-store fix | Not every interaction or physical operation was repeated with this exact binary |
+| Windows 11, x64 | Portable executable starts; default simulator monitoring and dark UI work | Unsigned executable initially blocked/warned; PL2303HXA driver unsupported; physical serial and manual HTTPS not verified |
+
+Suomessa tehdyn Windows-testin sarjaliikenne jäi estyneeksi vanhan PL2303HXA-
+sovittimen ajurituen vuoksi. Käynnistys ja oletussimulaattori toimivat.
+Smart App Control ja SmartScreen reagoivat allekirjoittamattomaan pakettiin.
+Fedora AppImage ja ohjeiden HTTPS-lataus toimivat. Tämä ei ole kaikkien
+toimintojen hyväksyntätesti eikä näyttö Windowsin laiteyhteensopivuudesta.
+
 ## Offline and read-only hardware
 
 - [ ] With an existing private 2.15 backup, load the backup simulator and test scenario changes. Do not share the backup.
