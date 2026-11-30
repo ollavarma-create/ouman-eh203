@@ -416,7 +416,7 @@ class Window(QMainWindow):
         self.connect_button.setEnabled(idle and ready)
         self.live_button.setEnabled(self.session is not None or (idle and ready))
         self.configuration_hint()
-        self.write_hint.setText(('Kokeelliset kirjoitukset: vain eristetty kohdelaite. Kirjoittaminen vaatii vahvistuksen.' if fi else 'Experimental writes: isolated target controller only. Confirmation required.') if physical else ('Muutokset kohdistuvat vain simulaattoriin.' if fi else 'Changes affect the simulator only.'))
+        self.write_hint.setText(('Kirjoittaminen vaatii muutosten vahvistuksen. Kokeellisille muutoksille on erilliset turvallisuusehdot.' if fi else 'Writing requires approval. Experimental changes have separate safety requirements.') if physical else ('Muutokset kohdistuvat vain simulaattoriin.' if fi else 'Changes affect the simulator only.'))
         for widget in (self.connect_button, self.backup_button, self.offline.open_button, self.offline.compare_button):
             self.accent(widget, 'read')
         self.accent(self.bench_edit_button, 'write')
