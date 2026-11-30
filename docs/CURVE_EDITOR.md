@@ -46,16 +46,18 @@ Restore firmware policy and isolation confirmation are unchanged.
 6. Verify that invalid order, ascending curves and three-point writes are
    blocked. Test the backup simulator separately.
 
-Do not publish private captures. Physical acceptance of this new GUI path
-and non-2.15 firmware writes remains pending.
+Do not publish private captures. Non-2.15 physical writes and operation
+under connected loads remain unverified.
 
 ## Operator acceptance, 2026-11-30
 
 Operator reported 209 tests passed and the physical curve editor working.
 Screenshots show an L1 multi-coordinate proposal and live updated curve.
 The redundant monitoring-only draft action was removed following feedback.
-The final UI-only change still requires regression confirmation. L2 and
-power-cycle acceptance are not explicitly established by this report.
+Subsequent operator reports confirmed 211 and 214 passing tests, and
+screenshots show the L2 curve confirmation and risk-specific dialogs.
+The final merged baseline is PR #31. Curve-specific post-restart persistence
+is not explicitly established by these reports.
 
 ## Settings capture optimization
 
