@@ -11,9 +11,13 @@ if not dist.is_dir():
     raise SystemExit('Missing standalone distribution')
 docs=dist/'documentation'
 docs.mkdir(exist_ok=True)
-for path in ('README.md','LICENSE','docs/USER_GUIDE.md','docs/KAYTTOOHJE.md',
-             'docs/ALPHA_TESTING.md','docs/HARDWARE.md'):
-    shutil.copy2(root/path,docs/Path(path).name)
+# Preserve relative Markdown links in the offline documentation.
+for path in ('README.md','LICENSE'):
+    shutil.copy2(root/path,docs/path)
+for path in (root/'docs').glob('*.md'):
+    output=docs/'docs'/path.name
+    output.parent.mkdir(exist_ok=True)
+    shutil.copy2(path,output)
 shutil.copy2(root/'packaging/THIRD_PARTY.md',docs/'THIRD_PARTY.md')
 licenses=docs/'licenses'
 licenses.mkdir(exist_ok=True)
