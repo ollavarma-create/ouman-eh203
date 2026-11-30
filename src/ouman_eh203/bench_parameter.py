@@ -7,7 +7,7 @@ import time
 from .backup import acquire, verify_file, load, atomic_json, utc
 from .metadata import PARAMETERS
 from .registry import FIELDS, QUICK_IDS
-from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror
+from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror, propose
 from .restore import IDS, authorize, block_identity
 from .protocol import request, write_frame, decode
 from .transport import exchange, open_serial
@@ -189,6 +189,28 @@ DRAFT_KEYS = (
 )
 DRAFT_MAP = {f[0]: f[1:] for f in FIELDS if f[0] in DRAFT_KEYS}
 
+# Existing restore candidates with a documented range. Relay/pump and
+# other coupled configuration are not generalized to arbitrary values.
+EXTRA_SCALAR_KEYS = tuple(key for pid in (12,13,16,14)
+    for key in BENCH_FIELDS[pid] if key not in DRAFT_KEYS
+    and PARAMETERS[key]['manual_range'] is not None)
+EXACT_EDITOR_KEYS = ('r1_config','pump_summer_threshold','l1_summer_valve_close',
+                     'l2_summer_valve_close','l1_deviation_alarm','dhw_high_alarm')
+EDITOR_KEYS = DRAFT_KEYS + EXTRA_SCALAR_KEYS + EXACT_EDITOR_KEYS
+FIELD_MAP = {f[0]: f[1:] for f in FIELDS}
+
+
+def editor_limits(key):
+    """Display-unit limits, not an authorization for a transition."""
+    if key in EXACT_EDITOR_KEYS:
+        return tuple(Decimal(v) for v in PROBE_TRANSITIONS[key])
+    if key in EDITOR_KEYS:
+        factor=Decimal(FIELD_MAP[key][-2])
+        lo,hi=PARAMETERS[key]['manual_range']
+        blo,bhi=BOUNDS[key]
+        return max(Decimal(str(lo)),Decimal(blo)*factor), min(Decimal(str(hi)),Decimal(bhi)*factor)
+    return None
+
 
 @dataclass(frozen=True)
 class Draft:
@@ -198,19 +220,21 @@ class Draft:
     after: tuple
     changes: tuple  # (key, old, new), Decimal values
     steps: tuple    # (pid, before state, expected state)
+    expanded: bool = False
 
 
-def draft_preview(snapshot, values):
+def draft_preview(snapshot, values, *, expanded=False):
     """Validate the combined final state and group changes by wire block."""
     identity, state = _state(snapshot)
-    if set(values) - set(DRAFT_KEYS):
+    if set(values) - set(EDITOR_KEYS if expanded else DRAFT_KEYS):
         raise ValueError('Parameter not authorized for physical bench editing')
     target = dict(state)
     changes = []
-    for key in DRAFT_KEYS:
+    scalar_keys = DRAFT_KEYS + EXTRA_SCALAR_KEYS if expanded else DRAFT_KEYS
+    for key in scalar_keys:
         if key not in values:
             continue
-        pid, offset, width, signed, factor, _ = DRAFT_MAP[key]
+        pid, offset, width, signed, factor, _ = FIELD_MAP[key]
         if key not in BENCH_FIELDS[pid]:
             raise ValueError('Field not permitted by restore validator: ' + key)
         factor = Decimal(factor)
@@ -239,10 +263,39 @@ def draft_preview(snapshot, values):
             expected = dict(current)
             expected[pid] = target[pid]
             apply_shift_mirror(pid, current, expected)
+            if expanded and any(k in EXTRA_SCALAR_KEYS and FIELD_MAP[k][0]==pid for k,_,_ in changes):
+                # Apply the same restore validation to newly exposed scalar
+                # fields; do not authorize a different payload as a side effect.
+                candidate={'records':{str(i):{'data':b.hex()} for i,b in expected.items()}}
+                if propose(candidate,pid,current)!=expected:
+                    raise ValueError('Restore validation does not permit the requested block')
             steps.append((pid, tuple(current.items()), tuple(expected.items())))
             current = expected
+    if expanded:
+        for key in EXACT_EDITOR_KEYS:
+            if key not in values:
+                continue
+            pid,offset,width,signed,factor,_=FIELD_MAP[key]
+            old=Decimal(int.from_bytes(current[pid][offset:offset+width],'big',signed=signed))*Decimal(factor)
+            value=Decimal(str(values[key]))
+            if not value.is_finite():
+                raise ValueError('Non-finite value: '+key)
+            if value==old:
+                continue
+            try:
+                pid,expected=exact_probe_proposal(current,key,value)
+            except ValueError as exc:
+                raise ValueError(key+': '+str(exc)) from exc
+            changes.append((key,old,value))
+            steps.append((pid,tuple(current.items()),tuple(expected.items())))
+            current=expected
+        target=current
     return Draft(identity, len(bytes.fromhex(snapshot['records']['1']['data'])),
-                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps))
+                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps), expanded)
+
+
+def expanded_draft_preview(snapshot,values):
+    return draft_preview(snapshot,values,expanded=True)
 
 
 def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None):
@@ -261,7 +314,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     notify('check', 0)
     safety = load(safety_path)
     values = {key: new for key, _, new in approved.changes}
-    if draft_preview(safety, values) != approved or _read(ser, approved) != dict(approved.before):
+    if draft_preview(safety, values, expanded=approved.expanded) != approved or _read(ser, approved) != dict(approved.before):
         raise ValueError('Target changed during safety backup')
     entries = [dict(id=pid, status='not_started', tx=write_frame(pid, dict(after)[pid]).hex(),
                     before={str(i): b.hex() for i,b in before},
@@ -322,7 +375,7 @@ def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
                   confirmation, progress=None, phase=None):
     if confirmation != 'BENCH':
         raise ValueError('Isolated controller confirmation BENCH required')
-    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}) != approved:
+    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded) != approved:
         raise ValueError('Modified preview')
     with open_serial(port) as ser:
         return _apply_draft(ser, approved, safety_path, journal_path,
