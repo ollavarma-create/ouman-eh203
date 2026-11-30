@@ -302,6 +302,8 @@ def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=Fal
             current=expected
         target=current
     if curves:
+        if len({FIELD_MAP[key][0] for key in values})>1:
+            raise ValueError('One heating circuit per transaction')
         for pid in (65,66):
             data=bytearray(current[pid])
             for key in CURVE_KEYS:
