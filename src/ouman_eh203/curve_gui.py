@@ -282,7 +282,8 @@ class CurvePage(QWidget):
                 details.clear()
             else:
                 n = len(curve.active)
-                status.setText(f"{n}-pistekäyrä" if self.fi else f"{n}-point curve")
+                status.setText((f"{n}-pistekäyrä" if self.fi else f"{n}-point curve") +
+                    ((" · alustava, tarkista LCD" if self.fi else " · provisional, check LCD") if curve.provisional else ""))
                 def fmt(value):
                     return "—" if value is None else f"{value:.1f} °C"
                 names = ("Ulko", "Menovesi", "Tavoite", "Käyrän arvio") if self.fi else ("Outdoor", "Supply", "Target", "Curve estimate")
