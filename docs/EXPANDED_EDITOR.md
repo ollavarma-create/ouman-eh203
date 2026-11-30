@@ -15,7 +15,7 @@ validator, with the original direction and bounds. Unsupported reverse
 transitions, coupled relay changes and unknown routing are not inferred.
 
 The expanded editor uses the existing draft transaction path: stale
-snapshot checks, independent safety backup, BENCH confirmation, journaling,
+snapshot checks, independent safety backup, risk-specific confirmation, journaling,
 complete monitored-block readback and fresh observed capture. A single
 acknowledged but unchanged write is reported as not applied and is not
 retried. An unexpected or uncertain outcome interrupts the operation;
@@ -23,13 +23,13 @@ read the actual state before any new edit. The GUI indicates manual
 changes and LCD guidance. Multi-step writes still stop on unexpected
 readback; no automatic continuation or rollback is claimed.
 
-Firmware 2.15 remains the existing isolated bench profile. Other firmware
+Firmware 2.15 remains the existing bench-tested profile. Other firmware
 versions may be assessed with a complete 256-ID capture, matching model,
 accepted IDs and exact payload lengths. Matching structure is not proof
 of field semantics or write behavior. The GUI explicitly warns and requires
 BENCH EXPERIMENTAL for each single-parameter trial. Full safety and
 post-write captures are required for these trials. A differing layout
-blocks writes. No production writes; loads must remain disconnected.
+blocks writes. Experimental firmware and non-routine edits require isolated loads.
 Legacy single-probe and strict draft APIs retain their original scope.
 The restore dialog's target firmware policy is unchanged in this PR.
 
@@ -47,3 +47,15 @@ The restore dialog's target firmware policy is unchanged in this PR.
   captures. Physical acceptance of newly exposed scalar candidates
   remains pending; non-2.15 write behavior is not established. Synthetic
 firmware-number changes in simulator tests are not physical evidence.
+
+## Risk-based confirmation
+
+The expanded 2.15 draft path permits button confirmation for L1 room
+setpoint, DHW setpoint and L1/L2 parallel shift only, based on recorded
+isolated physical write/readback evidence. All other scalar edits (including
+PID, alarms, relays and pump settings), mixed drafts containing them, and
+legacy probe APIs retain BENCH isolation confirmation. Unverified firmware
+retains BENCH EXPERIMENTAL. A normal confirmation explicitly asks the
+operator to check site limits and operation; connected-load functional
+acceptance has not been demonstrated. This is a limited alpha authorization
+policy, not safety certification. All technical checks are unchanged.
