@@ -12,6 +12,7 @@ from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_
     PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft)
 from .metadata import PARAMETERS
 from .transport import open_serial
+from .write_confirmation import confirm_write
 
 
 class BenchWorker(QThread):
@@ -58,8 +59,8 @@ class BenchParameterDialog(QDialog):
         self.setWindowTitle(self.t('Laitteen asetukset', 'Controller settings'))
         self.resize(940, 620)
         layout = QVBoxLayout(self)
-        warning = QLabel(self.t('Kokeelliset kirjoitukset: vain eristetty EH-203, kuormat irrotettu. Kynä muuttaa vain paikallista luonnosta.',
-                                'Experimental writes: isolated EH-203 only, loads disconnected. Pencil edits only the local draft.'))
+        warning = QLabel(self.t('Kynä muuttaa vain paikallista luonnosta. Kirjoitus edellyttää muutosten hyväksymistä.',
+                                'Pencil edits only the local draft. Writing requires approval.'))
         warning.setWordWrap(True)
         layout.addWidget(warning)
         self.read_button = QPushButton(self.t('Lue laitteen asetukset', 'Read controller settings'))
@@ -345,15 +346,9 @@ class BenchParameterDialog(QDialog):
         approved = self.approved
         lines = [f'{self.label(k)}: {old} → {new} {FIELD_MAP[k][-1]}'.rstrip()
                  for k, old, new in approved.changes]
-        required='BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
-        warning=self.t('VAROITUS: firmwarea ei ole kirjoitustestattu. Sama lohkorakenne ei todista asetusten merkitystä. Tarkista LCD ja toiminta ennen käyttöönottoa.',
-                       'WARNING: firmware write behavior is untested. Matching block layout does not establish field semantics. Check LCD and operation before commissioning.')+'\n' if approved.experimental_firmware else ''
-        confirmation, ok = QInputDialog.getText(self, self.windowTitle(),
-            warning+'\n'.join(lines) + '\n' +
-            f"ID: {', '.join(str(s[0]) for s in approved.steps)} | EH-203 {firmware_version(self.snapshot)} | {approved.identity.hex()}\n" +
-            self.t('Kuormat irrotettu? Vahvista kirjoittamalla ',
-                   'Loads disconnected? Type to confirm: ')+required)
-        if not ok or confirmation != required:
+        lines.append(f"EH-203 {firmware_version(self.snapshot)} | {approved.identity.hex()}")
+        confirmation=confirm_write(self,approved,lines,self.lang)
+        if confirmation is None:
             return
         snapshot = self.snapshot
         self.set_snapshot(None)
