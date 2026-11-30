@@ -7,7 +7,7 @@ from PySide6.QtCore import QThread, Signal, QStandardPaths
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QPushButton, QInputDialog, QTableWidget, QTableWidgetItem,
     QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
-from .backup import acquire, inspection_profile, inspection_fields, firmware_version
+from .backup import acquire, inspection_profile, inspection_fields, firmware_version, firmware_warning
 from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_limits,
     PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft)
 from .metadata import PARAMETERS
@@ -32,7 +32,7 @@ class BenchWorker(QThread):
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
                     result = acquire(ser, self.path, 0.05, progress=self.progress.emit, settings_profile=True)
-                inspection_profile(result, allow_unknown_modern=True)
+                inspection_profile(result)
                 self.outcome.emit(result, str(self.path))
             else:
                 result = execute_draft(self.port, self.snapshot, self.approved,
@@ -245,6 +245,10 @@ class BenchParameterDialog(QDialog):
                         'Firmware '+firmware_version(self.snapshot)+': write behavior unverified. One parameter at a time only.'))
             except (ValueError, ArithmeticError, OverflowError) as exc:
                 self.validation.setText(self.t('Tarkista luonnos tai tee estetty muutos käsin: ', 'Check draft or make the blocked change manually: ') + str(exc))
+        if self.snapshot is not None:
+            warning = firmware_warning(firmware_version(self.snapshot), self.lang == 'fi')
+            if warning:
+                self.validation.setText(self.validation.text()+'\n'+warning)
         self.controls()
 
     def edit(self, key):
@@ -292,9 +296,9 @@ class BenchParameterDialog(QDialog):
 
     def set_snapshot(self, snapshot):
         self.snapshot = snapshot
-        profile = inspection_profile(snapshot, allow_unknown_modern=True) if snapshot is not None else None
+        profile = inspection_profile(snapshot) if snapshot is not None else None
         self.write_supported = profile == 'modern'
-        fields = {} if snapshot is None else inspection_fields(snapshot, allow_unknown_modern=True)
+        fields = {} if snapshot is None else inspection_fields(snapshot)
         self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
         self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
         self.values = dict(self.original)
