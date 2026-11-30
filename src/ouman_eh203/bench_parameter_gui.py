@@ -297,6 +297,7 @@ class BenchParameterDialog(QDialog):
             'settle': (f'Odotetaan ID {pid}:n muutoksen asettumista', f'Waiting for ID {pid} to settle'),
             'readback': (f'Luetaan takaisin ID {pid} ja tarkistetaan muut lohkot', f'Reading back ID {pid} and checking other blocks'),
             'verified': (f'ID {pid} varmennettu', f'ID {pid} verified'),
+            'not_applied': (f'ID {pid}: arvo ei muuttunut', f'ID {pid}: value unchanged'),
             'final_check': ('Varmennetaan lopputila', 'Verifying final state'),
             'final_capture': ('Luetaan lopulliset asetukset', 'Reading final settings'),
         }
@@ -344,10 +345,25 @@ class BenchParameterDialog(QDialog):
                 message += '\n' + '\n'.join(
                     f"ID {e['id']}: " + {'verified': self.t('Varmennettu','Verified'),
                     'write_outcome_unknown': self.t('Epävarma','Uncertain'),
+                    'not_applied': self.t('Ei muuttunut','Not applied'),
                     'not_started': self.t('Aloittamaton','Not started')}.get(e['status'],e['status'])
                     for e in journal['entries']) + '\n'
             except (OSError, ValueError, KeyError, TypeError):
                 pass
+        if result is not None:
+            from .backup import load
+            try:
+                journal=load(self.worker.journal)
+                if journal.get('status')=='not_applied':
+                    message=self.t('Muutos ei onnistunut. Todellinen tila luettu; tee muutos käsin, jos tarpeen.',
+                                   'Change was not applied. Actual state read; make the change manually if needed.')
+                    for change in journal['changes']:
+                        key=change['key']
+                        message+='\n'+self.label(key)+': '+str(change['old'])+' → '+str(change['new'])+'\n'+self.manual_hint(key)
+                    message+='\n'
+            except (OSError,ValueError,KeyError,TypeError):
+                message=self.t('Nykytila luettu; tarkista kirjoituksen tulos journalista. ',
+                               'Current state read; inspect the journal for the write outcome. ')
         self.status.setText(message + detail)
 
     def finished_worker(self):
