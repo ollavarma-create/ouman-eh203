@@ -119,3 +119,21 @@ class RestoreGuiTests(unittest.TestCase):
         self.assertFalse(d.close_button.isEnabled())
         d.worker_done()
         self.assertTrue(d.close_button.isEnabled())
+
+
+    def test_partial_result_keeps_manual_rows_and_lcd_guidance(self):
+        d = self.dialog
+        d.restore_done({
+            'fields': [('dhw_setpoint','58.0','58.0','°C'),
+                       ('r1_config','0','5','enum')],
+            'remaining': 1, 'complete': False,
+            'unresolved': ['measurement_routing'],
+            'raw_differences': [17,44], 'excluded_ids': [],
+            'not_applied_ids': [],
+        }, 'journal.json')
+        self.assertIn('Partial restore', d.status.text())
+        self.assertIn('Measurement routing', d.status.text())
+        self.assertEqual(d.table.rowCount(), 1)
+        self.assertEqual(d.table.item(0,4).text(), 'Manual review')
+        self.assertTrue(d.table.item(0,4).toolTip())
+        self.assertTrue(d.technical.isEnabled())
