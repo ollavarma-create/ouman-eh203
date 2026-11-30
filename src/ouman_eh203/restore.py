@@ -107,6 +107,10 @@ def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=()):
         else:
             add(pid,expected,force=persist_curves and pid in (65,66))
     if adaptive:
+        # A coupled pump configuration is attempted only when every required
+        # exact transition is valid. Other configurations remain manual.
+        for pid,expected in _pump_proposals(source,state):
+            add(pid,expected)
         return steps
     desired={i:block(source,i) for i in IDS}
     for name,i,offset,width,*_ in FIELDS:
@@ -120,6 +124,31 @@ def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=()):
     if remaining:
         raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
     return steps
+
+def _pump_proposals(source,state):
+    """Reuse the individually tested, isolated pump transitions as a group."""
+    from .bench_parameter import exact_probe_proposal
+    if block(source,44)[9:11]!=bytes((0,5)):
+        return []
+    if state[44][9]!=0 or state[44][10] not in (0,5):
+        return []
+    steps=[]
+    current=dict(state)
+    for key,pid,offset in (('r1_config',44,10),
+                           ('pump_summer_threshold',44,8),
+                           ('l1_summer_valve_close',12,22),
+                           ('l2_summer_valve_close',14,18)):
+        value=block(source,pid)[offset]
+        if current[pid][offset]==value:
+            continue
+        try:
+            actual_pid,expected=exact_probe_proposal(current,key,value)
+        except ValueError:
+            return []
+        steps.append((actual_pid,expected))
+        current=expected
+    return steps
+
 
 def _independent_proposals(source,pid,state):
     """Use a fresh observed baseline for each independent field candidate.
