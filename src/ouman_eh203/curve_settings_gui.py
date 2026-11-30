@@ -5,9 +5,9 @@ from uuid import uuid4
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,
                                QInputDialog,QMessageBox)
-from .backup import acquire, firmware_version, verify_read_profile, load
+from .backup import acquire, firmware_version, verify_read_profile, inspection_profile, load
 from .validation import block
-from .curves import decode_curve
+from .curves import decode_curve, decode_legacy_curve
 from .metadata import PARAMETERS
 from .simulator import SimulatedSerial
 from .curve_gui import CurveEditor, CurvePlot
@@ -111,13 +111,25 @@ class CurveSettingsDialog(QDialog):
     def refresh(self):
         self.approved=None
         self.validation.clear()
+        profile=inspection_profile(self.snapshot, allow_unknown_modern=True) if self.snapshot is not None else None
         for pid,plot in self.plots.items():
-            plot.curve=decode_curve(block(self.snapshot,pid)) if self.snapshot is not None else None
+            plot.curve=None
+            if profile == 'modern':
+                plot.curve=decode_curve(block(self.snapshot,pid))
+            elif profile == 'legacy':
+                try:
+                    plot.curve=decode_legacy_curve(block(self.snapshot,12 if pid==65 else 14))
+                except ValueError:
+                    pass
             plot.draft=self.drafts.get(pid)
             plot.bounds=(0,max(80,10+max((y for c in (plot.curve,plot.draft) if c is not None
                                         for x,y in c.active),default=70)))
             plot.update()
-        if self.snapshot is not None:
+        if profile in ('legacy', 'raw'):
+            self.validation.setText(self.t('Vain luku: käyrät alustavia, tarkista LCD. Kirjoitus estetty.',
+                                           'Read only: curves provisional, check LCD. Writing blocked.') if profile == 'legacy' else
+                                    self.t('Tuntematon käyräprofiili; kirjoitus estetty.', 'Unknown curve profile; writing blocked.'))
+        elif profile == 'modern':
             experimental=firmware_version(self.snapshot)!='2.15'
             if any(plot.curve.mode!=0 for plot in self.plots.values()):
                 self.validation.setText(self.t('Kirjoitus vaatii 5-pistetilan molemmille piireille. Vaihda tyyppi tarvittaessa säätimestä.',
@@ -209,7 +221,7 @@ class CurveSettingsDialog(QDialog):
         if original is None:
             return
         writable=all(
-            plot.curve is not None and plot.curve.mode==0 for plot in self.plots.values())
+            plot.curve is not None and plot.curve.mode==0 and not plot.curve.provisional for plot in self.plots.values())
         if self.drafts and pid not in self.drafts:
             if not self.confirm_discard():
                 return
