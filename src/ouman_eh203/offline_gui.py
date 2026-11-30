@@ -1,5 +1,5 @@
 """Read-only inspection of verified captures."""
-from .backup import load, known_fields, compare, firmware_version, inspection_fields, inspection_profile
+from .backup import load, known_fields, compare, firmware_version, inspection_fields, inspection_profile, firmware_warning
 from .metadata import PARAMETERS
 from PySide6.QtWidgets import (QCheckBox,QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QLabel,
     QLineEdit,QFileDialog,QTableWidget,QTableWidgetItem,QAbstractItemView,QTabWidget,QHeaderView,
@@ -230,6 +230,9 @@ class OfflinePage(QWidget):
                 self.status.setText(self.status.text()+" · "+self.tr2("Alustavat kentät, tarkista LCD; vain luku","Provisional fields, check LCD; read only"))
             elif profile == "raw":
                 self.status.setText(self.status.text()+" · "+self.tr2("Tuntematon profiili; vain raakadata","Unknown profile; raw data only"))
+            warning = firmware_warning(firmware_version(self.snapshot), self.lang == "fi")
+            if warning:
+                self.status.setText(self.status.text()+"\n"+warning)
         if self.simulation is not None:
             self.status.setText(self.tr2("Simulaattorin nykyiset asetukset – ei laitevarmuuskopio","Current simulator settings – not a device backup"))
         self.populate_comparison()
