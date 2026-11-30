@@ -205,15 +205,25 @@ def known_fields(snapshot, *, read_only_profile=False):
             'note': 'Selective documented observations only; not a complete portable configuration.'}
 
 
-def compare(first, second):
-    verify_file(first)
-    verify_file(second)
+def compare(first, second, *, read_only_profile=False):
+    """Compare captures; opt into cross-controller read-only layout assessment.
+
+    Strict mode remains available for same-controller bench evidence.
+    Comparison never authorizes writes or proves complete configuration equality.
+    """
+    for snap in (first, second):
+        if read_only_profile:
+            verify_read_profile(snap)
+        else:
+            verify_file(snap)
     a, b = bytes.fromhex(first['records']['1']['data']), bytes.fromhex(second['records']['1']['data'])
-    if a[:9] != b[:9]:
+    if not read_only_profile and a[:9] != b[:9]:
         raise ValueError('Controller identity/firmware changed; no comparison')
-    f1, f2 = known_fields(first)['fields'], known_fields(second)['fields']
+    f1, f2 = (known_fields(snap, read_only_profile=read_only_profile)['fields']
+              for snap in (first, second))
     field_changes = {name: {'before': f1.get(name, {}).get('value'), 'after': f2.get(name, {}).get('value')}
-                     for name in sorted(set(f1) | set(f2)) if f1.get(name) != f2.get(name)}
+                     for name in sorted(set(f1) | set(f2))
+                     if f1.get(name, {}).get('raw') != f2.get(name, {}).get('raw')}
     raw_changes = []
     raw_diffs = {}
     live_ids = {2, 3, 15, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 33, 34, 36, 38, 41, 46, 49, 50, 51, 54, 56, 58, 59, 60, 61}
@@ -236,7 +246,9 @@ def compare(first, second):
     else:
         status = 'exact_payload_match'
     return {'schema': 'ouman.eh203.comparison.v1', 'created_at': utc(), 'status': status,
-            'same_device': True, 'compared_ids': len(set(first['records']) & set(second['records'])), 'known_fields_compared': len(f1), 'known_field_changes': field_changes,
+            'same_device': a[:4] == b[:4], 'same_firmware': a[8] == b[8],
+             'first_firmware': firmware_version(first), 'second_firmware': firmware_version(second),
+             'compared_ids': len(set(first['records']) & set(second['records'])), 'known_fields_compared': len(f1), 'known_field_changes': field_changes,
             'raw_payload_changed_ids': raw_changes, 'raw_payload_differences': raw_diffs,
             'raw_payload_exact_match': not raw_changes,
             'warning': ('Known-field equality does not prove complete settings preservation. '
@@ -263,7 +275,8 @@ def main(argv=None):
     export.add_argument('--output', type=Path, required=True)
     check = sub.add_parser('verify', help='Validate a complete capture offline')
     check.add_argument('capture', type=Path)
-    diff = sub.add_parser('compare', help='Compare two complete captures with the same device identity')
+    diff = sub.add_parser('compare', help='Compare captures with a supported read-only layout')
+    diff.add_argument('--same-device', action='store_true', help='Require identical 2.15 controller identity for bench evidence')
     diff.add_argument('first', type=Path)
     diff.add_argument('second', type=Path)
     diff.add_argument('--output', type=Path, required=True)
@@ -289,7 +302,7 @@ def main(argv=None):
             atomic_json(args.output, known_fields(load(args.capture), read_only_profile=True))
             print('Selective read-only settings export:', args.output)
         else:
-            report = compare(load(args.first), load(args.second))
+            report = compare(load(args.first), load(args.second), read_only_profile=not args.same_device)
             atomic_json(args.output, report)
             print('Comparison:', report['status'], '| changed raw IDs:', report['raw_payload_changed_ids'])
             if report['known_field_changes']:
