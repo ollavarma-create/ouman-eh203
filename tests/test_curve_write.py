@@ -1,0 +1,131 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from ouman_eh203.backup import acquire,load
+from ouman_eh203.bench_parameter import curve_draft_preview,draft_preview,_apply_draft
+from ouman_eh203.curves import decode_curve
+from ouman_eh203.simulator import SimulatedSerial
+
+
+class CurveWriteTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.directory=Path(tmp.name)
+        fixture=load(Path(__file__).parent/'fixtures/eh203_215/factory_reset_pass1.json')
+        self.sim=SimulatedSerial.from_snapshot(fixture)
+        for pid in (65,66):
+            self.sim.blocks[pid]=bytes(1)+self.sim.blocks[pid][1:]
+            self.sim.persistent[pid]=self.sim.blocks[pid]
+        self.snapshot=self.capture('initial')
+
+    def capture(self,name):
+        return acquire(self.sim,self.directory/(name+'.json'),0,quick=True,progress=lambda *_:None)
+
+    def test_independent_curve_and_mirror_preserve_unknown_bytes(self):
+        for pid,mirror,other in ((65,12,66),(66,14,65)):
+            with self.subTest(pid=pid):
+                points=((-20,55),(-8,45),(0,36),(5,30),(20,20))
+                approved=curve_draft_preview(self.snapshot,pid,points)
+                before,after=dict(approved.before),dict(approved.after)
+                self.assertEqual([p for p,_,_ in approved.steps],[pid])
+                self.assertEqual({i for i in before if before[i]!=after[i]},{pid,mirror})
+                self.assertEqual(after[pid][9:],before[pid][9:])
+                self.assertEqual(after[mirror][3:],before[mirror][3:])
+                self.assertEqual(after[mirror][:3],bytes([55,36,20]))
+                self.assertEqual(decode_curve(after[pid]).active,points)
+                self.assertEqual(after[other],before[other])
+                self.assertEqual(draft_preview(self.snapshot,{k:n for k,_,n in approved.changes},
+                    expanded=True,curves=True),approved)
+
+    def test_readback_and_simulated_restart(self):
+        points=((-20,55),(-8,45),(0,36),(5,30),(20,20))
+        approved=curve_draft_preview(self.snapshot,65,points)
+        result=_apply_draft(self.sim,approved,self.directory/'safe.json',
+            self.directory/'journal.json',settle=lambda:None,capture_delay=0)
+        self.assertEqual(decode_curve(bytes.fromhex(result['records']['65']['data'])).active,points)
+        self.assertEqual(load(self.directory/'journal.json')['status'],'complete')
+        self.assertEqual([tx[4] for tx in self.sim.writes if tx[1]==0x82],[65])
+        self.sim.reboot()
+        self.assertEqual(decode_curve(self.sim.blocks[65]).active,points)
+
+    def test_invalid_points_and_circuit_are_blocked(self):
+        for points in (
+            ((-21,55),(-8,45),(0,36),(5,30),(20,20)),
+            ((-20,55),(-8,45),(-8,36),(5,30),(20,20)),
+            ((-20,55),(-8,45),(0,46),(5,30),(20,20)),
+            ((-20,71),(-8,45),(0,36),(5,30),(20,20)),
+            ((-20,55),(-8,45),(0,36.5),(5,30),(20,20)),
+        ):
+            with self.subTest(points=points),self.assertRaises(ValueError):
+                curve_draft_preview(self.snapshot,65,points)
+        with self.assertRaises(ValueError):
+            draft_preview(self.snapshot,{'l1_curve_y1':55,'l2_curve_y1':55},expanded=True,curves=True)
+
+    def test_three_point_and_mirror_mismatch_are_blocked(self):
+        points=((-20,55),(-8,45),(0,36),(5,30),(20,20))
+        self.sim.blocks[66]=bytes([1])+self.sim.blocks[66][1:]
+        with self.assertRaisesRegex(ValueError,'Five-point'):
+            curve_draft_preview(self.capture('three'),65,points)
+        self.sim.blocks[66]=bytes([0])+self.sim.blocks[66][1:]
+        self.sim.blocks[12]=bytes([40])+self.sim.blocks[12][1:]
+        with self.assertRaisesRegex(ValueError,'mirror mismatch'):
+            curve_draft_preview(self.capture('mirror'),65,points)
+
+    def test_noop_and_unchanged_ack(self):
+        original=decode_curve(self.sim.blocks[65]).active
+        self.assertFalse(curve_draft_preview(self.snapshot,65,original).steps)
+        points=((-20,55),(-8,45),(0,36),(5,30),(20,20))
+        approved=curve_draft_preview(self.snapshot,65,points)
+        with patch.object(self.sim,'apply',return_value=True):
+            result=_apply_draft(self.sim,approved,self.directory/'safe.json',
+                self.directory/'journal.json',settle=lambda:None,capture_delay=0)
+        self.assertEqual(decode_curve(bytes.fromhex(result['records']['65']['data'])).active,original)
+        self.assertEqual(load(self.directory/'journal.json')['status'],'not_applied')
+        self.assertEqual([tx[4] for tx in self.sim.writes if tx[1]==0x82],[65])
+
+    def test_qt_draft_and_settings_preview(self):
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.curve_gui import CurveEditor
+        from ouman_eh203.curve_settings_gui import CurveSettingsDialog
+        app=QApplication.instance() or QApplication([])
+        curve=decode_curve(self.sim.blocks[65])
+        editor=CurveEditor(curve,None,True,writable=True)
+        dialog=CurveSettingsDialog('/dev/test','fi',sim=self.sim)
+        try:
+            self.assertFalse(editor.apply_button.isEnabled())
+            self.assertFalse(editor.fields[0][0].isEnabled())
+            editor.move_point(1,-8,45)
+            self.assertTrue(editor.apply_button.isEnabled())
+            editor.fields[1][0].setValue(0)
+            self.assertFalse(editor.apply_button.isEnabled())
+            editor.reset()
+            self.assertFalse(editor.apply_button.isEnabled())
+            dialog.set_snapshot(self.snapshot)
+            self.assertTrue(dialog.edit_buttons[65].isEnabled())
+            self.assertFalse(dialog.apply_button.isEnabled())
+            points=((-20,55),(-8,45),(0,36),(5,30),(20,20))
+            dialog.drafts[65]=type(curve)(0,points)
+            dialog.refresh()
+            self.assertTrue(dialog.apply_button.isEnabled())
+            self.assertEqual(dialog.approved.steps[0][0],65)
+            dialog.discard()
+            self.assertFalse(dialog.apply_button.isEnabled())
+            self.assertFalse(any(tx[1]==0x82 for tx in self.sim.writes))
+        finally:
+            dialog.discard()
+            dialog.close()
+            editor.close()
+            dialog.deleteLater()
+            editor.deleteLater()
+
+
+if __name__=='__main__':
+    unittest.main()
