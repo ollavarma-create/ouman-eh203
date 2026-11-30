@@ -10,12 +10,17 @@ def smoke_test(destination):
     from PySide6.QtWidgets import QApplication
     from ouman_eh203.gui import Window, probe
     from ouman_eh203.backup import atomic_json, load
-    from ouman_eh203.manuals import ManualManager
+    from ouman_eh203.manuals import ManualManager, manual_tls_context
+    import ssl
     from ouman_eh203.monitoring import demo_serial, read_block
     from ouman_eh203.curves import decode_curve
     from ouman_eh203.curve_settings_gui import CurveSettingsDialog
     from ouman_eh203.bench_parameter_gui import BenchParameterDialog
     from ouman_eh203.restore_gui import RestoreDialog
+    context = manual_tls_context()
+    if (context.verify_mode != ssl.CERT_REQUIRED or not context.check_hostname
+            or not context.get_ca_certs()):
+        raise RuntimeError('HTTPS trust store unavailable or verification disabled')
     app = QApplication([])
     with TemporaryDirectory() as directory:
         root = Path(directory)
@@ -61,7 +66,7 @@ def smoke_test(destination):
         window.close()
         app.processEvents()
     atomic_json(destination, {'status': 'ok', 'hardware': False,
-                              'checks': ['startup','demo','curve','language','atomic_save','pdf','dialogs']})
+                              'checks': ['startup','demo','curve','language','atomic_save','pdf','dialogs','https_trust_store']})
     return 0
 
 

@@ -48,7 +48,13 @@ Linux distributions or older systems have been tested.
 
 The smoke test checks startup with serial mode selected but no connection,
 demo mode guards, simulated protocol and curve decoding, translation, atomic
-local JSON replacement, PDF generation/import and editor constructors.
+local JSON replacement, PDF generation/import, editor constructors and a verified
+HTTPS context with a non-empty CA trust store. This is an offline check; it does
+not contact the manufacturer's server or verify its current certificate chain.
+Linux manual downloads use the host CA bundle (including Fedora's system trust
+store); explicit SSL_CERT_FILE/SSL_CERT_DIR overrides are respected. Windows
+uses Python's default certificate discovery. Certificate and hostname checks
+remain mandatory.
 It does not establish physical serial communication, connected-load operation,
 Wayland compatibility, every GUI interaction, or persistence after physical
 power loss. Linux packaged smoke runs under Xvfb with xcb, using extract-and-run
