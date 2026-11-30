@@ -4,7 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 import time
 
-from .backup import acquire, verify_file, load, atomic_json, utc
+from .backup import acquire, verify_file, verify_read_profile, load, atomic_json, utc
 from .metadata import PARAMETERS
 from .registry import FIELDS, QUICK_IDS
 from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror, propose
@@ -78,15 +78,19 @@ class Preview:
     identity_length: int
 
 
-def _state(snapshot):
-    verify_file(snapshot)
+def _state(snapshot, *, experimental_firmware=False):
+    if experimental_firmware:
+        verify_read_profile(snapshot, allow_unknown_firmware=True)
+    else:
+        verify_file(snapshot)
     # A verified firmware-specific profile covers every known readable ID.
     # Full discovery captures remain valid, but are not required for editing.
     records = snapshot['records']
     if {int(k) for k, v in records.items() if v['status'] == 'accepted'} != set(QUICK_IDS):
         raise ValueError('Complete accepted-ID backup required')
     identity = block_identity(snapshot)
-    authorize(identity, identity)
+    if not experimental_firmware:
+        authorize(identity, identity)
     return identity, {i: block(snapshot, i) for i in IDS}
 
 
@@ -152,7 +156,8 @@ def _apply(ser, approved, safety_path, journal_path, *, settle, progress=None):
     journal = dict(schema='ouman.eh203.bench-parameter.v1', created_at=utc(),
                    key=approved.key, old=str(approved.old), value=str(approved.value),
                    target_identity=approved.identity.hex(), id=approved.pid,
-                   safety=str(safety_path), safety_sha256=safety['records_sha256'], safety_profile=safety['profile'],
+                   safety=str(safety_path), safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
+                   experimental_firmware=approved.experimental_firmware,
                    before={str(i): b.hex() for i, b in before.items()},
                    expected={str(i): b.hex() for i, b in after.items()},
                    tx=tx.hex(), status='write_outcome_unknown', persistence_verified=False)
@@ -221,11 +226,14 @@ class Draft:
     changes: tuple  # (key, old, new), Decimal values
     steps: tuple    # (pid, before state, expected state)
     expanded: bool = False
+    experimental_firmware: bool = False
 
 
-def draft_preview(snapshot, values, *, expanded=False):
+def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False):
     """Validate the combined final state and group changes by wire block."""
-    identity, state = _state(snapshot)
+    if experimental_firmware and not expanded:
+        raise ValueError('Experimental firmware requires expanded editor')
+    identity, state = _state(snapshot, experimental_firmware=experimental_firmware)
     if set(values) - set(EDITOR_KEYS if expanded else DRAFT_KEYS):
         raise ValueError('Parameter not authorized for physical bench editing')
     target = dict(state)
@@ -290,12 +298,14 @@ def draft_preview(snapshot, values, *, expanded=False):
             steps.append((pid,tuple(current.items()),tuple(expected.items())))
             current=expected
         target=current
+    if experimental_firmware and (len(changes)>1 or len(steps)>1):
+        raise ValueError('Unverified firmware: change only one parameter at a time')
     return Draft(identity, len(bytes.fromhex(snapshot['records']['1']['data'])),
-                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps), expanded)
+                 tuple(state.items()), tuple(target.items()), tuple(changes), tuple(steps), expanded, experimental_firmware)
 
 
-def expanded_draft_preview(snapshot,values):
-    return draft_preview(snapshot,values,expanded=True)
+def expanded_draft_preview(snapshot,values,*,experimental_firmware=False):
+    return draft_preview(snapshot,values,expanded=True,experimental_firmware=experimental_firmware)
 
 
 def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None):
@@ -310,11 +320,11 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     if not approved.steps:
         return None
     notify('backup', 0)
-    acquire(ser, safety_path, 0.25, quick=True, progress=progress or (lambda *_: None))
+    acquire(ser, safety_path, 0.25, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
     notify('check', 0)
     safety = load(safety_path)
     values = {key: new for key, _, new in approved.changes}
-    if draft_preview(safety, values, expanded=approved.expanded) != approved or _read(ser, approved) != dict(approved.before):
+    if draft_preview(safety, values, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware) != approved or _read(ser, approved) != dict(approved.before):
         raise ValueError('Target changed during safety backup')
     entries = [dict(id=pid, status='not_started', tx=write_frame(pid, dict(after)[pid]).hex(),
                     before={str(i): b.hex() for i,b in before},
@@ -368,8 +378,8 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
         # Fresh observed capture for display; not a synthetic or modified backup.
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
-        result = acquire(ser, post_path, 0.05, quick=True, progress=progress or (lambda *_: None))
-        _, final_state = _state(result)
+        result = acquire(ser, post_path, 0.05, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
+        _, final_state = _state(result, experimental_firmware=approved.experimental_firmware)
         if block_identity(result) != approved.identity or final_state != final_expected:
             raise ValueError('Final capture mismatch')
         journal.update(status='not_applied' if not_applied else 'complete', verification='readback_only',
@@ -384,9 +394,10 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
 
 def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
                   confirmation, progress=None, phase=None):
-    if confirmation != 'BENCH':
-        raise ValueError('Isolated controller confirmation BENCH required')
-    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded) != approved:
+    required = 'BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
+    if confirmation != required:
+        raise ValueError('Isolated controller confirmation '+required+' required')
+    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware) != approved:
         raise ValueError('Modified preview')
     with open_serial(port) as ser:
         return _apply_draft(ser, approved, safety_path, journal_path,
