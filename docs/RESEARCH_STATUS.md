@@ -1,5 +1,7 @@
 # Research status — 2026-11-26
 
+> Historical research / design record. Some statements describe earlier milestones, not the current desktop alpha. For current operation and write policy, see the [English user guide](USER_GUIDE.md), [Finnish user guide](KAYTTOOHJE.md) and [alpha testing instructions](ALPHA_TESTING.md). The historical bench safeguards still apply to experimental research.
+
 ## Test setup
 - Ouman EH-203, software version **2.15**, observed serial **10004680**.
 - Native serial protocol, 4800 baud, 8N1, USB-to-RS232 PL2303 via Fedora, `/dev/ttyUSB0`.
