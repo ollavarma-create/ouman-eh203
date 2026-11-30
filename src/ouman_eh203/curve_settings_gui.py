@@ -5,7 +5,7 @@ from uuid import uuid4
 from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,
                                QInputDialog,QMessageBox)
-from .backup import acquire, firmware_version, verify_read_profile, inspection_profile, load
+from .backup import acquire, firmware_version, verify_read_profile, inspection_profile, firmware_warning, load
 from .validation import block
 from .curves import decode_curve, decode_legacy_curve
 from .metadata import PARAMETERS
@@ -111,7 +111,7 @@ class CurveSettingsDialog(QDialog):
     def refresh(self):
         self.approved=None
         self.validation.clear()
-        profile=inspection_profile(self.snapshot, allow_unknown_modern=True) if self.snapshot is not None else None
+        profile=inspection_profile(self.snapshot) if self.snapshot is not None else None
         for pid,plot in self.plots.items():
             plot.curve=None
             if profile == 'modern':
@@ -152,6 +152,10 @@ class CurveSettingsDialog(QDialog):
                 self.validation.setText(self.validation.text()+'\n'+self.t(
                     'Firmware '+firmware_version(self.snapshot)+': kokeellinen kirjoitus, vain yksi käyräkoordinaatti kerrallaan.',
                     'Firmware '+firmware_version(self.snapshot)+': experimental write, one curve coordinate at a time.'))
+        if self.snapshot is not None:
+            warning = firmware_warning(firmware_version(self.snapshot), self.fi)
+            if warning:
+                self.validation.setText(self.validation.text()+'\n'+warning)
         self.controls()
 
     def discard(self):
