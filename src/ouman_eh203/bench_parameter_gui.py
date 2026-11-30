@@ -62,7 +62,7 @@ class BenchParameterDialog(QDialog):
                                 'Experimental writes: isolated EH-203 only, loads disconnected. Pencil edits only the local draft.'))
         warning.setWordWrap(True)
         layout.addWidget(warning)
-        self.read_button = QPushButton(self.t('Lue testilaite', 'Read bench controller'))
+        self.read_button = QPushButton(self.t('Lue laitteen asetukset', 'Read controller settings'))
         self.read_button.clicked.connect(self.capture)
         layout.addWidget(self.read_button)
         filter_row = QHBoxLayout()
@@ -316,7 +316,7 @@ class BenchParameterDialog(QDialog):
 
     def show_phase(self, phase, pid):
         labels = {
-            'initial_capture': ('Luetaan testilaitteen asetuksia', 'Reading controller settings'),
+            'initial_capture': ('Luetaan kohdelaitteen asetuksia', 'Reading controller settings'),
             'check': ('Tarkistetaan laitteen nykytila', 'Checking current controller state'),
             'backup': ('Otetaan turvavarmuuskopio', 'Creating safety backup'),
             'check_step': (f'Tarkistetaan nykytila ennen ID {pid}:n kirjoitusta', f'Checking state before writing ID {pid}'),
