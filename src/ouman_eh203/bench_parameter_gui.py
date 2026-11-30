@@ -19,22 +19,23 @@ class BenchWorker(QThread):
     progress = Signal(int, int)
     phase = Signal(str, int)
 
-    def __init__(self, port, path, parent, snapshot=None, approved=None, journal=None):
+    def __init__(self, port, path, parent, snapshot=None, approved=None, journal=None, confirmation=None):
         super().__init__(parent)
         self.port, self.path = port, path
         self.snapshot, self.approved, self.journal = snapshot, approved, journal
+        self.confirmation = confirmation
 
     def run(self):
         try:
             if self.approved is None:
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
-                    result = acquire(ser, self.path, 0.05, quick=True, progress=self.progress.emit)
-                verify_read_profile(result)
+                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit)
+                verify_read_profile(result, allow_unknown_firmware=True)
                 self.outcome.emit(result, str(self.path))
             else:
                 result = execute_draft(self.port, self.snapshot, self.approved,
-                    self.path, self.journal, confirmation='BENCH', progress=self.progress.emit,
+                    self.path, self.journal, confirmation=self.confirmation, progress=self.progress.emit,
                     phase=self.phase.emit)
                 self.outcome.emit(result, str(self.journal))
         except Exception as exc:
@@ -57,8 +58,8 @@ class BenchParameterDialog(QDialog):
         self.setWindowTitle(self.t('Laitteen asetukset', 'Controller settings'))
         self.resize(940, 620)
         layout = QVBoxLayout(self)
-        warning = QLabel(self.t('Kokeelliset kirjoitukset: vain eristetty EH-203 2.15, kuormat irrotettu. Kynä muuttaa vain paikallista luonnosta.',
-                                'Experimental writes: isolated EH-203 2.15 only, loads disconnected. Pencil edits only the local draft.'))
+        warning = QLabel(self.t('Kokeelliset kirjoitukset: vain eristetty EH-203, kuormat irrotettu. Kynä muuttaa vain paikallista luonnosta.',
+                                'Experimental writes: isolated EH-203 only, loads disconnected. Pencil edits only the local draft.'))
         warning.setWordWrap(True)
         layout.addWidget(warning)
         self.read_button = QPushButton(self.t('Lue testilaite', 'Read bench controller'))
@@ -232,10 +233,15 @@ class BenchParameterDialog(QDialog):
                 'Firmware '+firmware_version(self.snapshot)+': read only; write profile is not validated.'))
         else:
             try:
-                self.approved = draft_preview(self.snapshot, self.values)
+                experimental=firmware_version(self.snapshot)!='2.15'
+                self.approved = draft_preview(self.snapshot, self.values, experimental_firmware=experimental)
                 self.validation.setText(self.t('Tarkistusehdot täyttyvät', 'Validation passed') +
                     f' · {len(self.approved.changes)} ' + self.t('muutosta', 'changes') +
                     f' · {len(self.approved.steps)} ' + self.t('lohkokirjoitusta', 'block writes'))
+                if experimental:
+                    self.validation.setText(self.validation.text()+'\n'+self.t(
+                        'Firmware '+firmware_version(self.snapshot)+': kirjoituskäyttäytymistä ei ole varmennettu. Vain yksi parametri kerrallaan.',
+                        'Firmware '+firmware_version(self.snapshot)+': write behavior unverified. One parameter at a time only.'))
             except (ValueError, ArithmeticError, OverflowError) as exc:
                 self.validation.setText(self.t('Tarkista luonnos tai tee estetty muutos käsin: ', 'Check draft or make the blocked change manually: ') + str(exc))
         self.controls()
@@ -285,13 +291,11 @@ class BenchParameterDialog(QDialog):
 
     def set_snapshot(self, snapshot):
         self.snapshot = snapshot
-        self.write_supported = snapshot is not None and firmware_version(snapshot)=='2.15'
-        fields = {} if snapshot is None else known_fields(snapshot,read_only_profile=True)['fields']
+        self.write_supported = snapshot is not None
+        fields = {} if snapshot is None else known_fields(snapshot,read_only_profile=True,allow_unknown_firmware=True)['fields']
         self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
         self.original = {key: self.observed[key] for key in EDITOR_KEYS} if snapshot is not None else {}
         self.values = dict(self.original)
-        if snapshot is not None and not self.write_supported:
-            self.only_editable.setChecked(False)
         self.refresh()
 
     def capture(self):
@@ -341,18 +345,21 @@ class BenchParameterDialog(QDialog):
         approved = self.approved
         lines = [f'{self.label(k)}: {old} → {new} {FIELD_MAP[k][-1]}'.rstrip()
                  for k, old, new in approved.changes]
+        required='BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
+        warning=self.t('VAROITUS: firmwarea ei ole kirjoitustestattu. Sama lohkorakenne ei todista asetusten merkitystä. Tarkista LCD ja toiminta ennen käyttöönottoa.',
+                       'WARNING: firmware write behavior is untested. Matching block layout does not establish field semantics. Check LCD and operation before commissioning.')+'\n' if approved.experimental_firmware else ''
         confirmation, ok = QInputDialog.getText(self, self.windowTitle(),
-            '\n'.join(lines) + '\n' +
-            f"ID: {', '.join(str(s[0]) for s in approved.steps)} | EH-203 2.15 | {approved.identity.hex()}\n" +
-            self.t('Kuormat irrotettu? Vahvista kirjoittamalla BENCH.',
-                   'Loads disconnected? Type BENCH to confirm.'))
-        if not ok or confirmation != 'BENCH':
+            warning+'\n'.join(lines) + '\n' +
+            f"ID: {', '.join(str(s[0]) for s in approved.steps)} | EH-203 {firmware_version(self.snapshot)} | {approved.identity.hex()}\n" +
+            self.t('Kuormat irrotettu? Vahvista kirjoittamalla ',
+                   'Loads disconnected? Type to confirm: ')+required)
+        if not ok or confirmation != required:
             return
         snapshot = self.snapshot
         self.set_snapshot(None)
         token = uuid4().hex
         self.start(BenchWorker(self.port, self.directory/(token+'-before.json'), self,
-                   snapshot, approved, self.directory/(token+'-journal.json')), self.write_done)
+                   snapshot, approved, self.directory/(token+'-journal.json'), confirmation), self.write_done)
 
     def write_done(self, result, detail):
         self.set_snapshot(result)
