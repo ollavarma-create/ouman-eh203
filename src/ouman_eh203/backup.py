@@ -148,13 +148,12 @@ READ_LENGTHS = {1: 31, 2: 7, 3: 7, 4: 31, 5: 31, 6: 31, 7: 31, 8: 31, 9: 31, 10:
 
 
 # Two complete 1.43 field captures agree on this legacy layout.
-# 1.46 is a candidate only if its full capture has the same structure.
+# Any firmware with the same full capture structure is a candidate.
 LEGACY_READ_LENGTHS = {pid: (2 if pid in (58, 59) else size)
                        for pid, size in READ_LENGTHS.items() if not 60 <= pid <= 66}
-LEGACY_FIRMWARES = ('1.43', '1.46')
 
 
-def inspection_profile(snapshot, *, allow_unknown_modern=False):
+def inspection_profile(snapshot):
     """Classify a structurally verified capture for inspection, never for writes."""
     verify_file(snapshot, structural_only=True)
     firmware = firmware_version(snapshot)
@@ -162,22 +161,28 @@ def inspection_profile(snapshot, *, allow_unknown_modern=False):
         raise ValueError('Full discovery capture required for unverified firmware')
     lengths = {int(k): len(bytes.fromhex(v['data'])) for k, v in snapshot['records'].items()
                if v['status'] == 'accepted'}
-    if lengths == READ_LENGTHS and (firmware in ('2.15', '2.16') or allow_unknown_modern):
+    if lengths == READ_LENGTHS:
         return 'modern'
-    if firmware in LEGACY_FIRMWARES and lengths == LEGACY_READ_LENGTHS:
+    if lengths == LEGACY_READ_LENGTHS:
         return 'legacy'
     return 'raw'
 
 
-def inspection_fields(snapshot, *, allow_unknown_modern=False):
+def inspection_fields(snapshot):
     """Only decode recognized layouts; legacy values are explicitly provisional."""
-    profile = inspection_profile(snapshot, allow_unknown_modern=allow_unknown_modern)
+    profile = inspection_profile(snapshot)
     if profile == 'modern':
-        return known_fields(snapshot, read_only_profile=True,
-                            allow_unknown_firmware=allow_unknown_modern)['fields']
+        return _decode_fields(snapshot, FIELDS)
     if profile == 'legacy':
         return _decode_fields(snapshot, [f for f in FIELDS if f[1] in (12, 13, 14, 16, 44, 47)])
     return {}
+
+
+def firmware_warning(firmware, fi=False):
+    if firmware == '2.15':
+        return ''
+    return (f'Firmware {firmware}: tätä versiota ei ole kattavasti testattu; toiminta voi olla epävakaata.' if fi else
+            f'Firmware {firmware}: this version has not been fully tested; operation may be unstable.')
 
 
 def firmware_version(snapshot):
