@@ -15,8 +15,8 @@ Open the [Actions page](https://github.com/ollavarma-create/ouman-eh203/actions)
 select Desktop packages, and open the successful run for the commit being tested.
 Download the relevant artifact (GitHub may require login):
 
-- `eh203-0.1.0a1-linux-x86_64`: Linux AppImage, SHA256SUMS.txt, smoke result and AppImage tool hashes.
-- `eh203-0.1.0a1-windows-x64`: Windows portable ZIP, SHA256SUMS.txt and smoke result.
+- `eh203-0.1.0a2-linux-x86_64`: Linux AppImage, SHA256SUMS.txt, smoke result and AppImage tool hashes.
+- `eh203-0.1.0a2-windows-x64`: Windows portable ZIP, SHA256SUMS.txt and smoke result.
 
 GitHub wraps artifacts in ZIP files; extract that outer ZIP first. The Windows
 artifact contains a second, actual portable ZIP. Extract that entire ZIP before
@@ -26,15 +26,15 @@ On Linux, in the extracted artifact directory:
 
 ```sh
 sha256sum -c SHA256SUMS.txt
-chmod +x Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage
-./Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage
+chmod +x Ouman-EH203-Manager-0.1.0a2-linux-x86_64.AppImage
+./Ouman-EH203-Manager-0.1.0a2-linux-x86_64.AppImage
 ```
 
 On Windows PowerShell, in the extracted artifact directory:
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Ouman-EH203-Manager-0.1.0a1-windows-x64.zip
-Expand-Archive .\Ouman-EH203-Manager-0.1.0a1-windows-x64.zip -DestinationPath .\EH203
+Get-FileHash -Algorithm SHA256 .\Ouman-EH203-Manager-0.1.0a2-windows-x64.zip
+Expand-Archive .\Ouman-EH203-Manager-0.1.0a2-windows-x64.zip -DestinationPath .\EH203
 .\EH203\OumanEH203Manager.exe
 ```
 
@@ -109,7 +109,7 @@ release platforms. No separate commercial Visual Studio purchase is planned.
   (see `packaging/THIRD_PARTY.md`). Check the build tool hashes and dependency
   inventory. This workflow is not a reproducible-build or license audit.
 - Review release notes and known limitations; publish the selected artifacts
-  as a pre-release `v0.1.0a1` with a SHA-256 manifest and corresponding source.
+  as a pre-release `v0.1.0a2` with a SHA-256 manifest and corresponding source.
   No automatic release or tag is created by the workflow.
 
 For subsequent builds, use the same validated package versions or review the
