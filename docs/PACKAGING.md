@@ -1,0 +1,82 @@
+# Building and testing desktop packages
+
+The **Desktop packages** workflow builds candidate packages on Ubuntu 22.04 x86-64
+and Windows Server 2022 x64 using Python 3.11 and pinned Python build dependencies
+in `requirements-build.txt`. It runs the full unit suite, a source smoke test,
+Nuitka standalone compilation with the PySide6 plugin, and a smoke test from the
+actual final package. No controller is used by these automated tests.
+
+## Obtain candidate packages
+
+Open the [Actions page](https://github.com/ollavarma-create/ouman-eh203/actions),
+select Desktop packages, and open the successful run for the commit being tested.
+Download the relevant artifact (GitHub may require login):
+
+- `eh203-0.1.0a1-linux-x86_64`: Linux AppImage, SHA256SUMS.txt, smoke result and AppImage tool hashes.
+- `eh203-0.1.0a1-windows-x64`: Windows portable ZIP, SHA256SUMS.txt and smoke result.
+
+GitHub wraps artifacts in ZIP files; extract that outer ZIP first. The Windows
+artifact contains a second, actual portable ZIP. Extract that entire ZIP before
+starting OumanEH203Manager.exe. Do not copy just the executable.
+
+On Linux, in the extracted artifact directory:
+
+```sh
+sha256sum -c SHA256SUMS.txt
+chmod +x Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage
+./Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage
+```
+
+On Windows PowerShell, in the extracted artifact directory:
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\Ouman-EH203-Manager-0.1.0a1-windows-x64.zip
+Expand-Archive .\Ouman-EH203-Manager-0.1.0a1-windows-x64.zip -DestinationPath .\EH203
+.\EH203\OumanEH203Manager.exe
+```
+
+Compare the hash against SHA256SUMS.txt from the intended CI run. A matching
+hash is an integrity check, not a publisher signature. Candidate packages are
+unsigned. Do not bypass OS warnings indiscriminately; verify provenance.
+AppImage uses bundled Qt and the host's Linux ABI and graphics stack; not all
+Linux distributions or older systems have been tested.
+
+## What the tests establish
+
+The smoke test checks startup with serial mode selected but no connection,
+demo mode guards, simulated protocol and curve decoding, translation, atomic
+local JSON replacement, PDF generation/import and editor constructors.
+It does not establish physical serial communication, connected-load operation,
+Wayland compatibility, every GUI interaction, or persistence after physical
+power loss. Linux packaged smoke runs under Xvfb with xcb, using extract-and-run
+rather than testing a real FUSE mount. Windows packaging and tests do not install
+or validate USB–RS232 drivers.
+
+Windows initially leaves the serial port empty unless a prior selection was
+saved. Select the actual COM port from the list. pySerial retains its existing
+exclusive-access option. File data are flushed before a same-directory
+replacement on both platforms; Windows skips the POSIX directory descriptor
+flush. Crash/power-loss durability depends on the platform and filesystem.
+No claim of equivalent directory metadata durability is made.
+
+Use [alpha checklist](ALPHA_TESTING.md) to record manual Fedora and Windows
+testing. Test default simulator before connecting hardware. If a Windows driver
+is missing, mark hardware tests blocked and continue hardware-free testing.
+No private captures should be included with distributed candidates.
+
+## Release gate
+
+- Both intended CI package jobs pass on the selected commit.
+- Verify artifact SHA-256, package identity and intended contents.
+- Manually test Fedora AppImage and Windows portable package; report untested or
+  driver-blocked functionality explicitly.
+- Review bundled license texts, Qt/PDFium and other third-party notices and
+  corresponding source/relinking obligations against the exact built packages
+  (see `packaging/THIRD_PARTY.md`). Check the build tool hashes and dependency
+  inventory. This workflow is not a reproducible-build or license audit.
+- Review release notes and known limitations; publish the selected artifacts
+  as a pre-release `v0.1.0a1` with a SHA-256 manifest and corresponding source.
+  No automatic release or tag is created by the workflow.
+
+For subsequent builds, use the same validated package versions or review the
+Dependabot PRs and retest. Never automatically merge dependency changes.
