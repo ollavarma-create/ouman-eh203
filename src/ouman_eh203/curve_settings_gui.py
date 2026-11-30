@@ -13,6 +13,7 @@ from .simulator import SimulatedSerial
 from .curve_gui import CurveEditor, CurvePlot
 from .bench_parameter import curve_draft_preview, _apply_draft
 from .bench_parameter_gui import BenchWorker
+from .write_confirmation import confirm_write
 
 
 class CurveWorker(BenchWorker):
@@ -235,13 +236,8 @@ class CurveSettingsDialog(QDialog):
             lines.append(f'{circuit} · {label}: {old} → {new} °C')
         prompt='\n'.join(lines)+'\n'
         if self.sim is None:
-            required='BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
-            warning=self.t('VAROITUS: firmwarea ei ole kirjoitustestattu. Tarkista käyrä LCD:ltä ja säätimen toiminta ennen käyttöönottoa.',
-                           'WARNING: firmware write behavior is untested. Check LCD curve and controller operation before commissioning.')+'\n' if approved.experimental_firmware else ''
-            confirmation,ok=QInputDialog.getText(self,self.windowTitle(),warning+prompt+
-                self.t('Kirjoita vain eristettyyn kohdelaitteeseen, jonka kuormat on irrotettu. Vahvista kirjoittamalla ',
-                       'Write only to an isolated target controller with loads disconnected. Type to confirm: ')+required)
-            if not ok or confirmation!=required:
+            confirmation=confirm_write(self,approved,lines,'fi' if self.fi else 'en')
+            if confirmation is None:
                 return
         else:
             if QMessageBox.question(self,self.windowTitle(),prompt+self.t(
