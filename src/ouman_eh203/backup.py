@@ -135,12 +135,14 @@ def firmware_version(snapshot):
     return f'{raw[8]//100}.{raw[8]%100:02d}'
 
 
-def verify_read_profile(snapshot):
+def verify_read_profile(snapshot, *, allow_unknown_firmware=False):
     """Read-only interpretation; does not authorize restore or simulation."""
     verify_file(snapshot, structural_only=True)
     firmware = firmware_version(snapshot)
-    if firmware not in ('2.15', '2.16'):
+    if firmware not in ('2.15', '2.16') and not allow_unknown_firmware:
         raise ValueError('Unknown read profile: ' + firmware)
+    if firmware != '2.15' and allow_unknown_firmware and set(snapshot['records'])!={str(i) for i in range(256)}:
+        raise ValueError('Full discovery capture required for unverified firmware')
     lengths = {int(k): len(bytes.fromhex(v['data'])) for k,v in snapshot['records'].items()
                if v['status']=='accepted'}
     if lengths != READ_LENGTHS:
@@ -182,9 +184,9 @@ def verify_file(obj, require_full=True, *, structural_only=False):
     return True
 
 
-def known_fields(snapshot, *, read_only_profile=False):
+def known_fields(snapshot, *, read_only_profile=False, allow_unknown_firmware=False):
     if read_only_profile:
-        verify_read_profile(snapshot)
+        verify_read_profile(snapshot, allow_unknown_firmware=allow_unknown_firmware)
     else:
         verify_file(snapshot)
     out = {}
@@ -199,7 +201,7 @@ def known_fields(snapshot, *, read_only_profile=False):
         val = Decimal(raw)*Decimal(factor)
         out[name] = {'value': str(val), 'raw': raw, 'unit': unit, 'id': pid,
                      'data_offset': offset, 'width': width, 'signed': signed,
-                     'confidence': 'layout_candidate' if firmware_version(snapshot) == '2.16' else 'lcd_confirmed', 'write_authorized': False}
+                     'confidence': 'layout_candidate' if firmware_version(snapshot) != '2.15' else 'lcd_confirmed', 'write_authorized': False}
     return {'schema': 'ouman.eh203.known-settings.v1', 'source_records_sha256': snapshot['records_sha256'],
             'model': 'EH-203', 'firmware': firmware_version(snapshot), 'read_only': True, 'fields': out,
             'note': 'Selective documented observations only; not a complete portable configuration.'}
