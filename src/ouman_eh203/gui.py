@@ -4,7 +4,7 @@ from serial.tools.list_ports import comports
 from pathlib import PurePath, Path
 from .offline_gui import OfflinePage
 from threading import Event
-from .backup import acquire, inspection_profile, firmware_version, load
+from .backup import acquire, inspection_profile, firmware_version, firmware_warning, load
 from .monitoring import OperationManager
 from .dashboard import Dashboard
 from .curve_gui import CurvePage
@@ -539,6 +539,8 @@ class Window(QMainWindow):
             prefix = "Varmuuskopiosimulaattori" if self.language.currentText()=="fi" else "Backup simulator"
         self.status.setToolTip(detail)
         self.status.setText(f"{prefix} · " + ("Käytönvalvonta käynnissä" if self.language.currentText() == "fi" else "Monitoring active"))
+        if self.mode.currentData() == 'serial':
+            self.append_firmware_warning(detail)
         self.accent(self.status, 'success')
 
     def monitor_sample(self, pid, value, stamp):
@@ -666,7 +668,17 @@ class Window(QMainWindow):
             prefix = "Varmuuskopiosimulaattori" if fi else "Backup simulator"
         label = ("Testi onnistui" if fi else "Probe succeeded") if ok else ("Virhe" if fi else "Error")
         self.status.setText(f"{prefix}: {label}: {detail}")
+        if ok and self.mode.currentData() == 'serial':
+            self.append_firmware_warning(detail)
         self.accent(self.status, 'success' if ok else None)
+
+    def append_firmware_warning(self, detail):
+        data = bytes.fromhex(detail)
+        if len(data) >= 9 and data[4:7] == b'203':
+            firmware = f'{data[8]//100}.{data[8]%100:02d}'
+            warning = firmware_warning(firmware, self.language.currentText() == 'fi')
+            if warning:
+                self.status.setText(self.status.text()+'\n'+warning)
 
     def finish_probe(self):
         self.worker.deleteLater()
