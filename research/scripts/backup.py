@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 import time
 
@@ -124,11 +125,15 @@ def atomic_json(path, value):
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
-        dirfd = os.open(path.parent, os.O_RDONLY)
-        try:
-            os.fsync(dirfd)
-        finally:
-            os.close(dirfd)
+        # Windows does not support POSIX directory descriptors via os.open.
+        # The file is flushed before replacement on both platforms; directory
+        # entry durability on Windows is not equivalent to POSIX fsync.
+        if sys.platform != 'win32':
+            dirfd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dirfd)
+            finally:
+                os.close(dirfd)
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
