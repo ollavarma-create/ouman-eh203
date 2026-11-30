@@ -1,5 +1,6 @@
 """Read-only, human-readable backup reports. No serial or Qt dependencies."""
-from .backup import known_fields, firmware_version
+from .backup import inspection_fields, inspection_profile, firmware_version
+from .curves import decode_legacy_curve
 from .metadata import PARAMETERS
 from .schedules import decode_pair
 
@@ -15,7 +16,10 @@ def report_text(snapshot, lang='fi'):
     fi = lang == 'fi'
     def t(a, b):
         return a if fi else b
-    fields = known_fields(snapshot, read_only_profile=True)['fields']
+    profile = inspection_profile(snapshot)
+    if profile == 'raw':
+        raise ValueError('Unknown settings layout; inspect raw JSON')
+    fields = inspection_fields(snapshot)
     firmware = firmware_version(snapshot)
     ident = bytes.fromhex(snapshot['records']['1']['data'])
     lines = [
@@ -36,6 +40,9 @@ def report_text(snapshot, lang='fi'):
     if firmware == '2.16':
         lines.append(t('2.16: lohkorakenne vastaa 2.15-profiilia; kenttien tulkinta on alustava.',
                        '2.16: block layout matches the 2.15 profile; field interpretation is provisional.'))
+    if profile == 'legacy':
+        lines.append(t('Legacy: kaikki tulkitut arvot ovat alustavia; tarkista LCD.',
+                       'Legacy: all interpreted values are provisional; check LCD.'))
     groups = [('l1', 'L1'), ('l2', 'L2'), ('dhw', t('LV', 'DHW')),
               ('r1', 'R1'), ('r2', 'R2'), ('other', t('Muut asetukset', 'Other settings'))]
     for prefix, title in groups:
@@ -68,7 +75,15 @@ def report_text(snapshot, lang='fi'):
                 lines.append('  ' + ' > '.join(menu))
             if meta.get('documentation_status') in ('pending','unresolved'):
                 lines.append('  ' + t('Tulkinta epävarma: ', 'Interpretation uncertain: ') + key)
-        if prefix in ('l1','l2'):
+        if prefix in ('l1','l2') and profile == 'legacy':
+            try:
+                pid = 12 if prefix == 'l1' else 14
+                curve = decode_legacy_curve(bytes.fromhex(snapshot['records'][str(pid)]['data']))
+                lines.append(t('Alustava 3-pistekäyrä:', 'Provisional three-point curve:'))
+                lines.extend(f'  {x} °C → {y} °C' for x, y in curve.active)
+            except ValueError:
+                lines.append(t('Käyrää ei voida tulkita.', 'Curve could not be decoded.'))
+        elif prefix in ('l1','l2'):
             mode = fields[prefix+'_curve_type']['raw']
             if mode in (0,1):
                 indices = (1,2,3,4,5) if mode == 0 else (1,3,5)
@@ -81,6 +96,8 @@ def report_text(snapshot, lang='fi'):
                 lines.append(t('Tuntematon käyrätyyppi; tarkista LCD.', 'Unknown curve type; check LCD.'))
     lines.extend(['', t('Aikaohjelmat (raakakoodit)', 'Schedules (raw event codes)')])
     try:
+        if profile == 'legacy':
+            raise ValueError('Legacy schedules not validated')
         blocks = {i: bytes.fromhex(snapshot['records'][str(i)]['data']) for i in range(4,10)}
         for pair in (4,6,8):
             rows = decode_pair(blocks[pair], blocks[pair+1], pair)
