@@ -1,5 +1,5 @@
 """Read-only, human-readable backup reports. No serial or Qt dependencies."""
-from .backup import inspection_fields, inspection_profile, firmware_version
+from .backup import inspection_fields, inspection_profile, firmware_version, firmware_warning
 from .curves import decode_legacy_curve
 from .metadata import PARAMETERS
 from .schedules import decode_pair
@@ -37,6 +37,9 @@ def report_text(snapshot, lang='fi'):
         t('Raportti ei ole kirjoituslupa eikä takaa automaattista palautettavuutta.',
           'Report is not write authorization or a guarantee of automatic restoration.'),
     ]
+    warning = firmware_warning(firmware, fi)
+    if warning:
+        lines.append(warning)
     if firmware == '2.16':
         lines.append(t('2.16: lohkorakenne vastaa 2.15-profiilia; kenttien tulkinta on alustava.',
                        '2.16: block layout matches the 2.15 profile; field interpretation is provisional.'))
