@@ -7,7 +7,9 @@ import time
 from .protocol import request, write_frame, decode
 from .transport import exchange
 from .simulator import SimulatedSerial
-from .validation import propose, block
+from .validation import propose, block, BENCH_FIELDS
+from .registry import FIELDS
+from decimal import Decimal
 from .schedules import semantic_key, equivalent_readback
 from .transaction import write_and_observe
 
@@ -49,16 +51,16 @@ def verify_restore_capture(snapshot):
         raise ValueError('Full backup required')
 
 
-def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=False):
+def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=False,adaptive=False):
     for snap in (source,current):
         verify_restore_capture(snap)
     authorize(block_identity(source),block_identity(current),allow_device_mismatch,allow_firmware_mismatch)
-    return build(source,{i:block(current,i) for i in IDS})
+    return build(source,{i:block(current,i) for i in IDS},adaptive=adaptive)
 
 def block_identity(s):
     return bytes.fromhex(s['records']['1']['data'])[:9]
 
-def build(source,before,*,persist_curves=False):
+def build(source,before,*,persist_curves=False,adaptive=False):
     state=dict(before)
     steps=[]
     def add(pid,expected,force=False):
@@ -70,10 +72,31 @@ def build(source,before,*,persist_curves=False):
         expected=dict(state)
         for i in (65,66):
             expected[i]=bytes(1)+state[i][1:]
-        add(65,expected)
-        persist_curves=True
+        # Do not switch mode unless both desired curves can be planned.
+        try:
+            if adaptive:
+                propose(source,66,propose(source,65,expected))
+        except ValueError:
+            pass
+        else:
+            add(65,expected)
+            persist_curves=True
     for pid in ORDER:
-        expected=propose(source,pid,state)
+        try:
+            expected=propose(source,pid,state)
+        except ValueError:
+            if not adaptive:
+                raise
+            # Fall back to independent mapped fields only. Relay, pressure,
+            # digital input, curves and schedules are coupled groups.
+            if pid in (12,13,14,16):
+                for candidate in _independent_proposals(source,pid,state):
+                    try:
+                        expected=propose(_field_source(source,state,pid,*candidate[1:]),pid,state)
+                    except ValueError:
+                        continue
+                    add(pid,expected)
+            continue
         if pid in (4,6,8):
             intermediate=dict(state)
             intermediate[pid]=expected[pid]
@@ -81,8 +104,10 @@ def build(source,before,*,persist_curves=False):
             add(pid+1,expected)
         else:
             add(pid,expected,force=persist_curves and pid in (65,66))
+    if adaptive:
+        return steps
     desired={i:block(source,i) for i in IDS}
-    for name,i,offset,width,*_ in __import__('ouman_eh203.registry',fromlist=['FIELDS']).FIELDS:
+    for name,i,offset,width,*_ in FIELDS:
         if state[i][offset:offset+width]!=desired[i][offset:offset+width]:
             raise ValueError('Unrestored known field: '+name)
     if semantic_key(state)!=semantic_key(desired) or state[43]!=desired[43]:
@@ -94,7 +119,66 @@ def build(source,before,*,persist_curves=False):
         raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
     return steps
 
-def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60, progress=None):
+def _independent_proposals(source,pid,state):
+    """Use a fresh observed baseline for each independent field candidate.
+
+    The caller constructs each proposal from the latest planned state;
+    coupled fields remain grouped.
+    """
+    for name,i,offset,width,*_ in FIELDS:
+        if i!=pid or name not in BENCH_FIELDS.get(pid,()):
+            continue
+        # These fields require coupled final-state validation or a mirror.
+        if name.endswith(('supply_min','supply_max','parallel_shift')):
+            continue
+        desired=block(source,pid)[offset:offset+width]
+        if state[pid][offset:offset+width]==desired:
+            continue
+        yield name, offset, width, desired
+
+
+def _field_source(source,state,pid,offset,width,desired):
+    # Synthetic proposal only, never persisted or treated as a backup.
+    records={str(i):{'data':b.hex()} for i,b in state.items()}
+    old=state[pid]
+    records[str(pid)]={'data':(old[:offset]+desired+old[offset+width:]).hex()}
+    return {'records':records}
+
+
+def restore_report(source,state):
+    """Report only the observed known fields and separately scoped dependencies."""
+    desired={i:block(source,i) for i in IDS}
+    fields=[]
+    for name,pid,offset,width,signed,factor,unit in FIELDS:
+        def value(blocks):
+            return str(Decimal(int.from_bytes(blocks[pid][offset:offset+width],
+                       'big',signed=signed))*Decimal(factor))
+        fields.append((name,value(state),value(desired),unit))
+    unresolved=[]
+    try:
+        if semantic_key(state)!=semantic_key(desired):
+            unresolved.append('schedules')
+    except ValueError:
+        unresolved.append('schedules')
+    if state[43]!=desired[43]:
+        unresolved.append('digital_inputs')
+    if state[17]!=desired[17]:
+        unresolved.append('measurement_routing')
+    # Also disclose raw differences outside the known field report. Shared
+    # schedule relocation alone is not a configuration difference.
+    raw_differences=[i for i in IDS if state[i]!=desired[i]]
+    remaining=sum(a!=b for _,a,b,_ in fields)
+    return dict(fields=fields,remaining=remaining,unresolved=unresolved,
+                raw_differences=raw_differences,
+                complete=not remaining and not unresolved,
+                excluded_ids=sorted(set(range(256))-set(IDS)))
+
+
+def adaptive_plan(source,current,**kwargs):
+    return plan(source,current,adaptive=True,**kwargs)
+
+
+def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60, progress=None, adaptive=False):
     notify = progress or (lambda *_: None)
     total = len(steps)
     notify('check',0,total,0)
@@ -105,7 +189,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
     if actual!=(target_identity if target_identity is not None else block_identity(source)):
         raise ValueError('Target differs from approved identity')
     authorize(block_identity(source),actual,allow_device_mismatch,allow_firmware_mismatch)
-    if steps!=build(source,read()):
+    if steps!=build(source,read(),adaptive=adaptive):
         raise ValueError('Stale or modified plan')
     journal=None
     if journal_path is not None:
@@ -178,7 +262,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
                 if sample!=observed:
                     stable_since=clock()
                 observed=sample
-            remaining=build(source,observed,persist_curves=True)
+            remaining=build(source,observed,persist_curves=True,adaptive=adaptive)
             approved=[(p,e[p]) for p,_,e in steps[index+1:]]
             if [(p,e[p]) for p,_,e in remaining]!=approved:
                 raise ValueError('Mode transition requires new write authorization')
@@ -198,14 +282,18 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
         notify('verified',index+1,total,pid)
     notify('final_check',total,total,0)
     result=read()
-    if build(source,result):
+    if adaptive:
+        report=restore_report(source,result)
+    elif build(source,result):
         raise ValueError('Final state still requires restore')
     if journal is not None:
-        journal['status']='complete'
+        journal['status']='partial' if adaptive and not report['complete'] else 'complete'
         journal['verification']='readback_only'
+        if adaptive:
+            journal['result']=report
         save()
     notify('complete',total,total,0)
-    return result
+    return report if adaptive else result
 
 def recovery_preview(sim,source,journal_path,*,allow_device_mismatch=False,allow_firmware_mismatch=False):
     """Read actual state, never replay a logged command. No writes."""
@@ -229,17 +317,25 @@ def execute_simulated(sim,source,steps,log,**kwargs):
         raise TypeError('Simulation only')
     return _execute(sim,source,steps,log,**kwargs)
 
-def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_device_mismatch=False,allow_firmware_mismatch=False,progress=None):
+def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_device_mismatch=False,allow_firmware_mismatch=False,progress=None,adaptive=False):
     """Experimental physical restore, isolated controller only."""
     from .transport import open_serial
     import time
     if confirmation!='BENCH' or journal_path is None:
         raise ValueError('Isolated bench confirmation and journal required')
     steps=plan(source,current,allow_device_mismatch=allow_device_mismatch,
-               allow_firmware_mismatch=allow_firmware_mismatch)
+               allow_firmware_mismatch=allow_firmware_mismatch,adaptive=adaptive)
     with open_serial(port) as ser:
         return _execute(ser,source,steps,log,target_identity=block_identity(current),
                         allow_device_mismatch=allow_device_mismatch,
                         allow_firmware_mismatch=allow_firmware_mismatch,
                         journal_path=journal_path,settle=lambda:time.sleep(5),
-                        mode_wait=lambda:time.sleep(2),stable_seconds=10,progress=progress)
+                        mode_wait=lambda:time.sleep(2),stable_seconds=10,progress=progress,adaptive=adaptive)
+
+
+def execute_adaptive_bench(*args,**kwargs):
+    return execute_bench(*args,adaptive=True,**kwargs)
+
+
+def execute_adaptive_simulated(*args,**kwargs):
+    return execute_simulated(*args,adaptive=True,**kwargs)
