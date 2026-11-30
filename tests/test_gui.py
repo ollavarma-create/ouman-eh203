@@ -24,12 +24,14 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(window.tabs.tabText(2), "Heating curves")
             self.assertFalse(window.port.isEnabled())
             self.assertFalse(window.backup_button.isEnabled())
+            self.assertFalse(window.curves.settings_button.isEnabled())
             window.language.setCurrentText("fi")
             self.assertEqual(window.tabs.tabText(0), "Käytönvalvonta")
             self.assertEqual(window.tabs.tabText(2), "Lämmityskäyrät")
             window.mode.setCurrentIndex(1)
             self.assertTrue(window.port.isEnabled())
             self.assertTrue(window.backup_button.isEnabled())
+            self.assertTrue(window.curves.settings_button.isEnabled())
             window.close()
 
     def test_configuration_workflow_modes(self):
@@ -54,6 +56,7 @@ class GuiTests(unittest.TestCase):
                 self.assertEqual(window.live_button.text(), 'Käynnistä valvonta')
                 self.assertIn('automaattisesti', window.config.text())
                 window.port.clear()
+                self.assertFalse(window.curves.settings_button.isEnabled())
                 self.assertFalse(window.backup_button.isEnabled())
                 self.assertFalse(window.bench_edit_button.isEnabled())
                 self.assertFalse(window.offline.restore_button.isEnabled())
@@ -66,6 +69,7 @@ class GuiTests(unittest.TestCase):
                 self.assertTrue(window.bench_edit_button.isHidden())
                 self.assertFalse(window.edit_button.isHidden())
                 self.assertTrue(window.edit_button.isEnabled())
+                self.assertTrue(window.curves.settings_button.isEnabled())
                 self.assertTrue(window.use_backup_button.isHidden())
             finally:
                 window.close()
@@ -87,6 +91,7 @@ class GuiTests(unittest.TestCase):
                 self.assertFalse(window.backup_button.isEnabled())
                 self.assertFalse(window.bench_edit_button.isEnabled())
                 self.assertFalse(window.offline.restore_button.isEnabled())
+                self.assertFalse(window.curves.settings_button.isEnabled())
                 self.assertIn('Stop monitoring', window.config.text())
                 self.assertTrue(window.offline.compare_path(fixture))
                 self.assertFalse(window.offline.restore_button.isEnabled())
@@ -94,6 +99,7 @@ class GuiTests(unittest.TestCase):
                 window.backup_enabled()
                 self.assertTrue(window.bench_edit_button.isEnabled())
                 self.assertTrue(window.offline.restore_button.isEnabled())
+                self.assertTrue(window.curves.settings_button.isEnabled())
             finally:
                 window.session = None
                 window.close()
