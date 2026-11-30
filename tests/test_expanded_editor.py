@@ -82,5 +82,44 @@ class ExpandedEditorTests(unittest.TestCase):
         self.assertEqual(load(self.directory/'journal.json')['status'],'complete')
 
 
+    def test_gui_inventory_filter_and_read_only_firmware(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.bench_parameter_gui import BenchParameterDialog
+        app=QApplication.instance() or QApplication([])
+        with patch('ouman_eh203.bench_parameter_gui.QStandardPaths.writableLocation',
+                   return_value=str(self.directory)):
+            dialog=BenchParameterDialog('/dev/test','fi')
+        try:
+            dialog.set_snapshot(self.snapshot)
+            self.assertEqual(dialog.table.rowCount(),87)
+            self.assertEqual(sum(not dialog.table.isRowHidden(i) for i in range(87)),34)
+            self.assertTrue(dialog.pencils['dhw_high_alarm'].isEnabled())
+            dialog.only_editable.setChecked(False)
+            self.assertEqual(sum(not dialog.table.isRowHidden(i) for i in range(87)),87)
+            dialog.search.setText('r2_pump_type')
+            self.assertEqual(sum(not dialog.table.isRowHidden(i) for i in range(87)),1)
+            row=dialog.keys.index('r2_pump_type')
+            self.assertIn('Vain luku',dialog.table.item(row,4).text())
+            self.assertIn('Varapumppu',dialog.table.item(row,2).text())
+            self.assertIn('Pumppu',dialog.table.item(row,4).toolTip())
+            dialog.search.clear()
+            identity=bytearray(self.sim.blocks[1])
+            identity[8]=216
+            self.sim.blocks[1]=bytes(identity)
+            other=acquire(self.sim,self.directory/'fw216.json',0,quick=True)
+            dialog.set_snapshot(other)
+            self.assertFalse(dialog.pencils['dhw_high_alarm'].isEnabled())
+            self.assertFalse(dialog.apply_button.isEnabled())
+            self.assertIn('vain luku',dialog.validation.text())
+        finally:
+            dialog.close()
+            dialog.deleteLater()
+
+
 if __name__=='__main__':
     unittest.main()
