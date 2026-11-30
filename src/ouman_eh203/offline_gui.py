@@ -109,8 +109,8 @@ class OfflinePage(QWidget):
             if self.snapshot is None:
                 raise ValueError("No baseline")
             second = load(path)
-            report = compare(self.snapshot,second)
-            fields = known_fields(second)["fields"]
+            report = compare(self.snapshot,second,read_only_profile=True)
+            fields = known_fields(second,read_only_profile=True)["fields"]
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.populate_comparison()
             self.comparison_status.setText(self.tr2("Vertailu hylätty: ","Comparison rejected: ")+str(exc))
@@ -148,10 +148,17 @@ class OfflinePage(QWidget):
             self.raw_diff.setRowCount(len(raw))
             for row,(pid,entry) in enumerate(sorted(raw.items(),key=lambda pair:int(pair[0]))):
                 offsets = entry["changed_data_offsets"]
-                category = self.tr2("Mahdollinen aikaleima","Timestamp candidate") if entry["category"] == "timestamp_candidate" else self.tr2("Tuntematon / tarkistettava","Unknown / review required")
+                category = (self.tr2("Laitteen identiteetti","Controller identity") if int(pid)==1 else
+                    self.tr2("Mahdollinen aikaleima","Timestamp candidate") if entry["category"] == "timestamp_candidate" else
+                    self.tr2("Tuntematon / tarkistettava","Unknown / review required"))
                 for col,value in enumerate((pid,entry["before_status"],entry["after_status"],"—" if offsets is None else ", ".join(map(str,offsets)),category)):
                     self.raw_diff.setItem(row,col,QTableWidgetItem(str(value)))
             self.comparison_status.setText(self.tr2("Toinen: ","Second: ")+self.second_path+" · "+self.tr2("Muuttuneet asetukset: ","Changed settings: ")+str(len(changes))+"/"+str(len(self.fields))+" · "+self.tr2("Raakalohkojen erot: ","Raw block differences: ")+str(len(raw))+"\n"+self.tr2("Tunnettujen asetusten yhtäläisyys ei takaa koko konfiguraation yhtäläisyyttä.","Known settings equality does not prove complete configuration equality."))
+            identity = self.tr2("Firmware: ","Firmware: ")+self.report['first_firmware']+" → "+self.report['second_firmware']
+            identity += " · "+(self.tr2("Sama säädin","Same controller") if self.report['same_device'] else self.tr2("Eri säädin","Different controller"))
+            if not self.report['same_firmware']:
+                identity += " · "+self.tr2("Firmwareversioiden välinen lukuprofiilin vertailu","Cross-firmware read-only layout comparison")
+            self.comparison_status.setText(self.comparison_status.text()+"\n"+identity)
         self.filter()
         self.help_state()
 
