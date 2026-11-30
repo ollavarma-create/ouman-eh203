@@ -8,6 +8,8 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButto
 from .backup import acquire, firmware_version, verify_read_profile, load
 from .validation import block
 from .curves import decode_curve
+from .metadata import PARAMETERS
+from .simulator import SimulatedSerial
 from .curve_gui import CurveEditor, CurvePlot
 from .bench_parameter import curve_draft_preview, _apply_draft
 from .bench_parameter_gui import BenchWorker
@@ -16,6 +18,8 @@ from .bench_parameter_gui import BenchWorker
 class CurveWorker(BenchWorker):
     def __init__(self,*args,sim=None,**kwargs):
         super().__init__(*args,**kwargs)
+        if sim is not None and type(sim) is not SimulatedSerial:
+            raise ValueError('Simulator required')
         self.sim=sim
 
     def run(self):
@@ -166,7 +170,7 @@ class CurveSettingsDialog(QDialog):
         worker.phase.connect(self.show_phase)
         worker.progress.connect(self.show_progress)
         worker.outcome.connect(callback)
-        worker.finished.connect(self.finished)
+        worker.finished.connect(self.finished_worker)
         worker.start()
 
     def show_phase(self,phase,pid):
@@ -226,7 +230,9 @@ class CurveSettingsDialog(QDialog):
         approved=self.approved
         lines=[]
         for key,old,new in approved.changes:
-            lines.append(f'{key}: {old} → {new} °C')
+            label=PARAMETERS[key]['label']['fi' if self.fi else 'en'] or key
+            circuit='L1' if key.startswith('l1_') else 'L2'
+            lines.append(f'{circuit} · {label}: {old} → {new} °C')
         prompt='\n'.join(lines)+'\n'
         if self.sim is None:
             confirmation,ok=QInputDialog.getText(self,self.windowTitle(),prompt+
@@ -268,7 +274,7 @@ class CurveSettingsDialog(QDialog):
             msg=self.t('Nykytila luettu; tarkista journalointi.','Current state read; inspect journal.')
         self.status.setText(msg+' '+detail)
 
-    def finished(self):
+    def finished_worker(self):
         self.worker.deleteLater()
         self.worker=None
         self.controls()
