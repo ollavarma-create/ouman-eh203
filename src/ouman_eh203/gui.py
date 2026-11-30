@@ -534,7 +534,7 @@ class Window(QMainWindow):
         self.session.start()
 
     def monitor_identity(self, detail):
-        prefix = ("Simulaattori" if self.language.currentText() == "fi" else "Simulator") if self.mode.currentData() == "demo" else f"RS-232 · {self.port.text().strip()}"
+        prefix = ("Oletussimulaattori" if self.language.currentText() == "fi" else "Default simulator") if self.mode.currentData() == "demo" else f"RS-232 · {self.port.text().strip()}"
         if self.mode.currentData() == "backup":
             prefix = "Varmuuskopiosimulaattori" if self.language.currentText()=="fi" else "Backup simulator"
         self.status.setToolTip(detail)
@@ -661,7 +661,7 @@ class Window(QMainWindow):
 
     def show_outcome(self, ok, detail):
         fi = self.language.currentText() == "fi"
-        prefix = ("Simulaattori" if fi else "Simulator") if self.mode.currentData() == "demo" else "RS-232"
+        prefix = ("Oletussimulaattori" if fi else "Default simulator") if self.mode.currentData() == "demo" else "RS-232"
         if self.mode.currentData() == "backup":
             prefix = "Varmuuskopiosimulaattori" if fi else "Backup simulator"
         label = ("Testi onnistui" if fi else "Probe succeeded") if ok else ("Virhe" if fi else "Error")
