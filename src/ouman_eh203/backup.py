@@ -147,6 +147,39 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
 READ_LENGTHS = {1: 31, 2: 7, 3: 7, 4: 31, 5: 31, 6: 31, 7: 31, 8: 31, 9: 31, 10: 31, 11: 31, 12: 31, 13: 31, 14: 31, 15: 31, 16: 31, 17: 31, 18: 2, 19: 2, 20: 2, 21: 2, 22: 2, 23: 2, 24: 2, 25: 2, 26: 2, 27: 2, 28: 2, 29: 2, 30: 2, 31: 2, 32: 2, 33: 2, 34: 2, 35: 6, 36: 13, 37: 6, 38: 13, 39: 6, 40: 1, 41: 2, 42: 2, 43: 2, 44: 31, 45: 2, 46: 29, 47: 31, 49: 1, 50: 1, 51: 1, 52: 1, 53: 2, 54: 2, 55: 1, 56: 2, 57: 2, 58: 4, 59: 4, 60: 13, 61: 13, 62: 31, 63: 13, 64: 13, 65: 31, 66: 31, 95: 31, 96: 1, 97: 1, 98: 182, 99: 182, 100: 31, 101: 31}
 
 
+# Two complete 1.43 field captures agree on this legacy layout.
+# 1.46 is a candidate only if its full capture has the same structure.
+LEGACY_READ_LENGTHS = {pid: (2 if pid in (58, 59) else size)
+                       for pid, size in READ_LENGTHS.items() if not 60 <= pid <= 66}
+LEGACY_FIRMWARES = ('1.43', '1.46')
+
+
+def inspection_profile(snapshot, *, allow_unknown_modern=False):
+    """Classify a structurally verified capture for inspection, never for writes."""
+    verify_file(snapshot, structural_only=True)
+    firmware = firmware_version(snapshot)
+    if firmware != '2.15' and set(snapshot['records']) != {str(i) for i in range(256)}:
+        raise ValueError('Full discovery capture required for unverified firmware')
+    lengths = {int(k): len(bytes.fromhex(v['data'])) for k, v in snapshot['records'].items()
+               if v['status'] == 'accepted'}
+    if lengths == READ_LENGTHS and (firmware in ('2.15', '2.16') or allow_unknown_modern):
+        return 'modern'
+    if firmware in LEGACY_FIRMWARES and lengths == LEGACY_READ_LENGTHS:
+        return 'legacy'
+    return 'raw'
+
+
+def inspection_fields(snapshot, *, allow_unknown_modern=False):
+    """Only decode recognized layouts; legacy values are explicitly provisional."""
+    profile = inspection_profile(snapshot, allow_unknown_modern=allow_unknown_modern)
+    if profile == 'modern':
+        return known_fields(snapshot, read_only_profile=True,
+                            allow_unknown_firmware=allow_unknown_modern)['fields']
+    if profile == 'legacy':
+        return _decode_fields(snapshot, [f for f in FIELDS if f[1] in (12, 13, 14, 16, 44, 47)])
+    return {}
+
+
 def firmware_version(snapshot):
     raw = bytes.fromhex(snapshot['records']['1']['data'])
     if len(raw) < 9 or raw[4:7] != b'203':
@@ -208,8 +241,15 @@ def known_fields(snapshot, *, read_only_profile=False, allow_unknown_firmware=Fa
         verify_read_profile(snapshot, allow_unknown_firmware=allow_unknown_firmware)
     else:
         verify_file(snapshot)
+    out = _decode_fields(snapshot, FIELDS)
+    return {'schema': 'ouman.eh203.known-settings.v1', 'source_records_sha256': snapshot['records_sha256'],
+            'model': 'EH-203', 'firmware': firmware_version(snapshot), 'read_only': True, 'fields': out,
+            'note': 'Selective documented observations only; not a complete portable configuration.'}
+
+
+def _decode_fields(snapshot, fields):
     out = {}
-    for name, pid, offset, width, signed, factor, unit in FIELDS:
+    for name, pid, offset, width, signed, factor, unit in fields:
         r = snapshot['records'][str(pid)]
         if r['status'] != 'accepted':
             raise ValueError(f'Missing known field {name}')
@@ -221,29 +261,33 @@ def known_fields(snapshot, *, read_only_profile=False, allow_unknown_firmware=Fa
         out[name] = {'value': str(val), 'raw': raw, 'unit': unit, 'id': pid,
                      'data_offset': offset, 'width': width, 'signed': signed,
                      'confidence': 'layout_candidate' if firmware_version(snapshot) != '2.15' else 'lcd_confirmed', 'write_authorized': False}
-    return {'schema': 'ouman.eh203.known-settings.v1', 'source_records_sha256': snapshot['records_sha256'],
-            'model': 'EH-203', 'firmware': firmware_version(snapshot), 'read_only': True, 'fields': out,
-            'note': 'Selective documented observations only; not a complete portable configuration.'}
+    return out
 
 
-def compare(first, second, *, read_only_profile=False):
+def compare(first, second, *, read_only_profile=False, inspection=False):
     """Compare captures; opt into cross-controller read-only layout assessment.
 
     Strict mode remains available for same-controller bench evidence.
     Comparison never authorizes writes or proves complete configuration equality.
     """
     for snap in (first, second):
-        if read_only_profile:
+        if inspection:
+            inspection_profile(snap)
+        elif read_only_profile:
             verify_read_profile(snap)
         else:
             verify_file(snap)
     a, b = bytes.fromhex(first['records']['1']['data']), bytes.fromhex(second['records']['1']['data'])
-    if not read_only_profile and a[:9] != b[:9]:
+    if not (read_only_profile or inspection) and a[:9] != b[:9]:
         raise ValueError('Controller identity/firmware changed; no comparison')
-    f1, f2 = (known_fields(snap, read_only_profile=read_only_profile)['fields']
-              for snap in (first, second))
+    if inspection:
+        f1, f2 = (inspection_fields(snap) for snap in (first, second))
+    else:
+        f1, f2 = (known_fields(snap, read_only_profile=read_only_profile)['fields']
+                  for snap in (first, second))
+    comparable = set(f1) & set(f2) if inspection else set(f1) | set(f2)
     field_changes = {name: {'before': f1.get(name, {}).get('value'), 'after': f2.get(name, {}).get('value')}
-                     for name in sorted(set(f1) | set(f2))
+                     for name in sorted(comparable)
                      if f1.get(name, {}).get('raw') != f2.get(name, {}).get('raw')}
     raw_changes = []
     raw_diffs = {}
@@ -269,7 +313,7 @@ def compare(first, second, *, read_only_profile=False):
     return {'schema': 'ouman.eh203.comparison.v1', 'created_at': utc(), 'status': status,
             'same_device': a[:4] == b[:4], 'same_firmware': a[8] == b[8],
              'first_firmware': firmware_version(first), 'second_firmware': firmware_version(second),
-             'compared_ids': len(set(first['records']) & set(second['records'])), 'known_fields_compared': len(f1), 'known_field_changes': field_changes,
+             'compared_ids': len(set(first['records']) & set(second['records'])), 'known_fields_compared': len(comparable), 'known_field_changes': field_changes,
             'raw_payload_changed_ids': raw_changes, 'raw_payload_differences': raw_diffs,
             'raw_payload_exact_match': not raw_changes,
             'warning': ('Known-field equality does not prove complete settings preservation. '
