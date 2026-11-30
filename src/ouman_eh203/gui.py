@@ -403,7 +403,7 @@ class Window(QMainWindow):
         self.offline.restore_button.setEnabled((physical or selected) and idle and ready)
         self.curves.settings_button.setEnabled((physical or selected) and idle and ready)
         simulator_source = (self.offline.snapshot is not None and self.offline.simulation is None
-                            and firmware_version(self.offline.snapshot) == '2.15')
+                            and inspection_profile(self.offline.snapshot) == 'modern')
         self.use_backup_button.setVisible(not selected and simulator_source)
         self.use_backup_button.setEnabled(idle and simulator_source)
         self.offline.open_button.setEnabled(idle)
@@ -468,6 +468,13 @@ class Window(QMainWindow):
                   "partial": ("Keskeneräinen kaappaus", "Incomplete capture"),
                   "error": ("Virhe; mahdollinen osittainen tiedosto", "Error; partial file may exist")}
         self.backup_status.setText(labels[state][0 if fi else 1] + ": " + detail)
+        if state == 'verified':
+            try:
+                warning = firmware_warning(firmware_version(load(detail)), fi)
+                if warning:
+                    self.backup_status.setText(self.backup_status.text()+'\n'+warning)
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
         self.accent(self.backup_status, 'success' if state == 'verified' else None)
 
     def backup_finished(self):
@@ -673,7 +680,10 @@ class Window(QMainWindow):
         self.accent(self.status, 'success' if ok else None)
 
     def append_firmware_warning(self, detail):
-        data = bytes.fromhex(detail)
+        try:
+            data = bytes.fromhex(detail)
+        except ValueError:
+            return
         if len(data) >= 9 and data[4:7] == b'203':
             firmware = f'{data[8]//100}.{data[8]%100:02d}'
             warning = firmware_warning(firmware, self.language.currentText() == 'fi')
