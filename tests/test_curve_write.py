@@ -25,6 +25,38 @@ class CurveWriteTests(unittest.TestCase):
     def capture(self,name):
         return acquire(self.sim,self.directory/(name+'.json'),0,quick=True,progress=lambda *_:None)
 
+    def test_settings_capture_selects_72_ids_without_repeating_identity(self):
+        from ouman_eh203.backup import verify_read_profile
+        from ouman_eh203.registry import QUICK_IDS
+        self.sim.writes.clear()
+        progress=[]
+        result=acquire(self.sim,self.directory/'settings.json',0,
+            settings_profile=True,progress=lambda n,total:progress.append((n,total)))
+        requests=[tx[4] for tx in self.sim.writes]
+        self.assertEqual(len(requests),72)
+        self.assertEqual(requests[0],1)
+        self.assertEqual(set(requests),set(QUICK_IDS))
+        self.assertEqual(requests.count(1),1)
+        self.assertEqual(progress[0],(1,72))
+        self.assertEqual(progress[-1],(72,72))
+        self.assertTrue(verify_read_profile(result,allow_unknown_firmware=True))
+
+    def test_settings_capture_preserves_full_discovery_for_experimental_firmware(self):
+        from ouman_eh203.backup import verify_read_profile
+        identity=bytearray(self.sim.blocks[1])
+        identity[8]=216
+        self.sim.blocks[1]=bytes(identity)
+        self.sim.writes.clear()
+        progress=[]
+        result=acquire(self.sim,self.directory/'experimental.json',0,
+            settings_profile=True,progress=lambda n,total:progress.append((n,total)))
+        requests=[tx[4] for tx in self.sim.writes]
+        self.assertEqual(len(requests),256)
+        self.assertEqual(requests[0],1)
+        self.assertEqual(set(requests),set(range(256)))
+        self.assertEqual(progress[-1],(256,256))
+        self.assertTrue(verify_read_profile(result,allow_unknown_firmware=True))
+
     def test_independent_curve_and_mirror_preserve_unknown_bytes(self):
         for pid,mirror,other in ((65,12,66),(66,14,65)):
             with self.subTest(pid=pid):
