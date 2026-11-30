@@ -122,6 +122,41 @@ class SettingsReportTests(unittest.TestCase):
         self.assertEqual(sim.blocks[12][4], 65)
         self.assertEqual(sim.blocks[1][8], 215)
 
+    def test_untested_target_with_same_version_requires_confirmation(self):
+        for pid in (65, 66):
+            rec = self.base['records'][str(pid)]
+            rx = bytearray.fromhex(rec['rx'])
+            rx[5] = 0
+            rx[-1] = sum(rx[1:-1]) & 255
+            rec['rx'] = rx.hex(' ').upper()
+            rec['data'] = rx[5:-1].hex(' ').upper()
+        self.base['records_sha256'] = digest(self.base['records'])
+        target = self.variant(217)
+        source = copy.deepcopy(target)
+        rec = source['records']['12']
+        rx = bytearray.fromhex(rec['rx'])
+        rx[9] = 65
+        rx[-1] = sum(rx[1:-1]) & 255
+        rec['rx'] = rx.hex(' ').upper()
+        rec['data'] = rx[5:-1].hex(' ').upper()
+        source['records_sha256'] = digest(source['records'])
+        report = preview(source, target)
+        self.assertTrue(report['compatible'])
+        self.assertTrue(report['experimental'])
+        self.assertFalse(report['firmware_mismatch'])
+        self.assertEqual(report['steps'], [12])
+        with self.assertRaisesRegex(ValueError, 'experimental firmware confirmation'):
+            plan(source, target)
+        steps = plan(source, target, allow_firmware_mismatch=True)
+        sim = SimulatedSerial.from_snapshot(target)
+        with self.assertRaises(ValueError):
+            execute_simulated(sim, source, steps, [])
+        self.assertFalse(any(tx[1] == 0x82 for tx in sim.writes))
+        execute_simulated(sim, source, steps, [], allow_firmware_mismatch=True)
+        self.assertEqual([tx[4] for tx in sim.writes if tx[1] == 0x82], [12])
+        self.assertEqual(sim.blocks[12][4], 65)
+        self.assertEqual(sim.blocks[1][8], 217)
+
     def test_unknown_source_allowed_when_layout_matches(self):
         candidate = self.variant(217)
         report = preview(candidate, self.base)
