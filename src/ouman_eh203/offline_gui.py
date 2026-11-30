@@ -185,7 +185,7 @@ class OfflinePage(QWidget):
         self.simulation = sim
         self.snapshot = source
         self.path = str(path)
-        self.fields = known_fields(source)['fields']
+        self.fields = known_fields(source, read_only_profile=True)['fields']
         from .registry import FIELDS
         from decimal import Decimal
         for key,pid,offset,width,signed,factor,unit in FIELDS:
