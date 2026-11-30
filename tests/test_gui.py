@@ -22,13 +22,21 @@ class GuiTests(unittest.TestCase):
             window = Window(settings)
             self.assertEqual(window.tabs.count(), 3)
             self.assertEqual(window.tabs.tabText(2), "Heating curves")
+            self.assertEqual(window.mode.currentData(), "serial")
+            self.assertEqual([window.mode.itemText(i) for i in range(3)], ["Serial port", "Default simulator", "Backup simulator"])
+            self.assertTrue(window.port.isEnabled())
+            self.assertIsNone(window.session)
+            self.assertIsNone(window.worker)
+            window.mode.setCurrentIndex(window.mode.findData("demo"))
             self.assertFalse(window.port.isEnabled())
             self.assertFalse(window.backup_button.isEnabled())
             self.assertFalse(window.curves.settings_button.isEnabled())
             window.language.setCurrentText("fi")
             self.assertEqual(window.tabs.tabText(0), "Käytönvalvonta")
             self.assertEqual(window.tabs.tabText(2), "Lämmityskäyrät")
-            window.mode.setCurrentIndex(1)
+            self.assertEqual([window.mode.itemText(i) for i in range(3)], ["Sarjaportti", "Oletussimulaattori", "Simulaattori varmuuskopiosta"])
+            self.assertEqual(window.mode.currentData(), "demo")
+            window.mode.setCurrentIndex(window.mode.findData("serial"))
             self.assertTrue(window.port.isEnabled())
             self.assertTrue(window.backup_button.isEnabled())
             self.assertTrue(window.curves.settings_button.isEnabled())
@@ -41,10 +49,11 @@ class GuiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             window = Window(QSettings(directory + "/test.ini", QSettings.Format.IniFormat))
             try:
+                window.mode.setCurrentIndex(window.mode.findData("demo"))
                 self.assertTrue(window.backup_group.isHidden())
                 self.assertTrue(window.write_group.isHidden())
                 self.assertTrue(window.use_backup_button.isHidden())
-                window.mode.setCurrentIndex(1)
+                window.mode.setCurrentIndex(window.mode.findData("serial"))
                 self.assertFalse(window.backup_group.isHidden())
                 self.assertFalse(window.write_group.isHidden())
                 self.assertTrue(window.edit_button.isHidden())
@@ -82,7 +91,7 @@ class GuiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             window = Window(QSettings(directory + "/test.ini", QSettings.Format.IniFormat))
             try:
-                window.mode.setCurrentIndex(1)
+                window.mode.setCurrentIndex(window.mode.findData("serial"))
                 fixture = Path(__file__).parent / 'fixtures/eh203_215/factory_reset_pass1.json'
                 self.assertTrue(window.open_configuration_path(fixture))
                 # Simulate ownership without starting a real serial worker.
@@ -118,7 +127,7 @@ class GuiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             window = Window(QSettings(directory + "/test.ini", QSettings.Format.IniFormat))
             source = Path(__file__).parent / 'fixtures/eh203_215/factory_reset_pass1.json'
-            window.mode.setCurrentIndex(2)
+            window.mode.setCurrentIndex(window.mode.findData("backup"))
             self.assertTrue(window.open_configuration_path(source))
             self.assertEqual(window.offline.table.rowCount(),87)
             self.assertFalse(window.dirty())
@@ -136,7 +145,7 @@ class GuiTests(unittest.TestCase):
             self.assertTrue(window.open_configuration_path(path))
             self.assertEqual(window.offline.fields['dhw_setpoint']['value'],'61.1')
             self.assertFalse(window.dirty())
-            window.mode.setCurrentIndex(1)
+            window.mode.setCurrentIndex(window.mode.findData("serial"))
             self.assertIsNone(window.offline.snapshot)
             self.assertEqual(window.offline.table.rowCount(),0)
             window.close()
@@ -162,7 +171,7 @@ class GuiTests(unittest.TestCase):
                 sim.blocks[1] = bytes(identity)
                 source = Path(directory)/'different-firmware.json'
                 acquire(sim,source,0)
-                window.mode.setCurrentIndex(1)
+                window.mode.setCurrentIndex(window.mode.findData("serial"))
                 self.assertTrue(window.open_configuration_path(fixture))
                 self.assertTrue(window.offline.compare_path(source))
                 self.assertEqual(window.offline.report['known_field_changes'],{})
