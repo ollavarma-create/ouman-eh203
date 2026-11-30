@@ -1,6 +1,8 @@
 # Heating curve editor (B5)
 
-The Heating curves page retains live read-only visualization. Stop monitoring
+The Heating curves page retains live read-only visualization without a
+separate disposable draft action. All editing takes place in the dedicated
+settings dialog. Stop monitoring
 before opening Read and edit heating curves. Select a serial port or a loaded
 backup simulator. The dedicated dialog reads a fresh capture; the user can
 edit L1 or L2 numerically or drag the points. Green shows the observed curve,
@@ -43,3 +45,11 @@ capture performance optimization are unchanged.
 
 Do not publish private captures. Physical acceptance of this new GUI path
 and non-2.15 firmware writes remains pending.
+
+## Operator acceptance, 2026-11-30
+
+Operator reported 209 tests passed and the physical curve editor working.
+Screenshots show an L1 multi-coordinate proposal and live updated curve.
+The redundant monitoring-only draft action was removed following feedback.
+The final UI-only change still requires regression confirmation. L2 and
+power-cycle acceptance are not explicitly established by this report.
