@@ -355,7 +355,26 @@ def expanded_draft_preview(snapshot,values,*,experimental_firmware=False):
     return draft_preview(snapshot,values,expanded=True,experimental_firmware=experimental_firmware)
 
 
-def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None, capture_delay=None):
+# Release policy is narrower than the protocol write candidate set.
+# These scalar paths have recorded isolated physical readback evidence.
+# Site suitability and operation under connected loads are not certified.
+ROUTINE_KEYS = frozenset(('l1_room_setpoint','dhw_setpoint',
+                          'l1_parallel_shift','l2_parallel_shift'))
+
+
+def draft_write_policy(approved):
+    """Classify the *whole* proposed transaction, never just the selected row."""
+    keys={key for key,_,_ in approved.changes}
+    if approved.experimental_firmware:
+        return 'experimental_firmware'
+    if approved.expanded and keys and (
+            (approved.curves and keys <= set(CURVE_KEYS)) or
+            (not approved.curves and keys <= ROUTINE_KEYS)):
+        return 'routine'
+    return 'isolated'
+
+
+def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=None, phase=None, capture_delay=None, confirmation=None):
     notify = phase or (lambda *_: None)
     notify('check', 0)
     if Path(safety_path).resolve() == Path(journal_path).resolve():
@@ -381,6 +400,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                    target_identity=approved.identity.hex(), safety=str(safety_path),
                    safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
                    experimental_firmware=approved.experimental_firmware,
+                   write_policy=draft_write_policy(approved), confirmation=confirmation,
                    changes=[dict(key=k, old=str(o), new=str(n)) for k,o,n in approved.changes],
                    entries=entries, status='running', persistence_verified=False)
     def save():
@@ -442,11 +462,14 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
 
 def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
                   confirmation, progress=None, phase=None):
-    required = 'BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
-    if confirmation != required:
-        raise ValueError('Isolated controller confirmation '+required+' required')
+    policy=draft_write_policy(approved)
+    allowed={'BENCH EXPERIMENTAL'} if policy=='experimental_firmware' else {'BENCH'}
+    if policy=='routine':
+        allowed.add('APPLY')
+    if confirmation not in allowed:
+        raise ValueError('Controller confirmation required: '+ ' or '.join(sorted(allowed)))
     if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves) != approved:
         raise ValueError('Modified preview')
     with open_serial(port) as ser:
         return _apply_draft(ser, approved, safety_path, journal_path,
-                            settle=lambda: time.sleep(5), progress=progress, phase=phase)
+                            settle=lambda: time.sleep(5), progress=progress, phase=phase, confirmation=confirmation)
