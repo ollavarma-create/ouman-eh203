@@ -119,10 +119,8 @@ class CurveSettingsDialog(QDialog):
                                         for x,y in c.active),default=70)))
             plot.update()
         if self.snapshot is not None:
-            if firmware_version(self.snapshot)!='2.15':
-                self.validation.setText(self.t('Firmware ei ole varmennettu käyräkirjoituksiin. Vain luku.',
-                                               'Firmware is not validated for curve writes. Read only.'))
-            elif any(plot.curve.mode!=0 for plot in self.plots.values()):
+            experimental=firmware_version(self.snapshot)!='2.15'
+            if any(plot.curve.mode!=0 for plot in self.plots.values()):
                 self.validation.setText(self.t('Kirjoitus vaatii 5-pistetilan molemmille piireille. Vaihda tyyppi tarvittaessa säätimestä.',
                                                'Writing requires five-point mode for both circuits. Change mode on the controller if needed.'))
             elif self.drafts:
@@ -131,7 +129,7 @@ class CurveSettingsDialog(QDialog):
                     if len(self.drafts)!=1:
                         raise ValueError('One heating circuit per transaction')
                     pid,curve=next(iter(self.drafts.items()))
-                    self.approved=curve_draft_preview(self.snapshot,pid,curve.active)
+                    self.approved=curve_draft_preview(self.snapshot,pid,curve.active,experimental_firmware=experimental)
                     self.validation.setText(self.t('Luonnos validoitu. Vihreä: alkuperäinen, oranssi: luonnos.',
                                                    'Draft validated. Green: original; orange: draft.'))
                 except (ValueError,ArithmeticError,OverflowError) as exc:
@@ -139,6 +137,10 @@ class CurveSettingsDialog(QDialog):
             else:
                 self.validation.setText(self.t('5-pistekäyrät: 15–70 °C, laskeva tai vaakasuora.',
                                                'Five-point curves: 15–70 °C, non-increasing.'))
+            if experimental:
+                self.validation.setText(self.validation.text()+'\n'+self.t(
+                    'Firmware '+firmware_version(self.snapshot)+': kokeellinen kirjoitus, vain yksi käyräkoordinaatti kerrallaan.',
+                    'Firmware '+firmware_version(self.snapshot)+': experimental write, one curve coordinate at a time.'))
         self.controls()
 
     def discard(self):
@@ -207,7 +209,7 @@ class CurveSettingsDialog(QDialog):
         original=self.plots[pid].curve
         if original is None:
             return
-        writable=firmware_version(self.snapshot)=='2.15' and all(
+        writable=all(
             plot.curve is not None and plot.curve.mode==0 for plot in self.plots.values())
         if self.drafts and pid not in self.drafts:
             if not self.confirm_discard():
@@ -235,10 +237,13 @@ class CurveSettingsDialog(QDialog):
             lines.append(f'{circuit} · {label}: {old} → {new} °C')
         prompt='\n'.join(lines)+'\n'
         if self.sim is None:
-            confirmation,ok=QInputDialog.getText(self,self.windowTitle(),prompt+
-                self.t('Kuormat irrotettu? Vahvista kirjoittamalla BENCH.',
-                       'Loads disconnected? Type BENCH to confirm.'))
-            if not ok or confirmation!='BENCH':
+            required='BENCH EXPERIMENTAL' if approved.experimental_firmware else 'BENCH'
+            warning=self.t('VAROITUS: firmwarea ei ole kirjoitustestattu. Tarkista käyrä LCD:ltä ja säätimen toiminta ennen käyttöönottoa.',
+                           'WARNING: firmware write behavior is untested. Check LCD curve and controller operation before commissioning.')+'\n' if approved.experimental_firmware else ''
+            confirmation,ok=QInputDialog.getText(self,self.windowTitle(),warning+prompt+
+                self.t('Kuormat irrotettu? Vahvista kirjoittamalla ',
+                       'Loads disconnected? Type to confirm: ')+required)
+            if not ok or confirmation!=required:
                 return
         else:
             if QMessageBox.question(self,self.windowTitle(),prompt+self.t(
