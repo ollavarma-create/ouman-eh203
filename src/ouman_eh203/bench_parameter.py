@@ -14,7 +14,7 @@ from .transport import exchange, open_serial
 from .transaction import write_and_observe
 
 KEYS = ('l1_room_setpoint', 'l1_supply_max', 'dhw_setpoint')
-# Exact candidate transitions for isolated research, not restore authorization.
+# Exact experimental transitions; only selected pump transitions are reused by adaptive restore.
 PROBE_TRANSITIONS = {'l1_deviation_alarm': (25, 27), 'dhw_high_alarm': (65, 70),
                      'r1_config': (0, 5), 'pump_summer_threshold': (19, 25),
                      'l1_summer_valve_close': (1, 0), 'l2_summer_valve_close': (1, 0)}
@@ -61,6 +61,8 @@ def exact_probe_proposal(state,key,value):
         raise ValueError('Outside documented/bench range or resolution')
     expected=dict(state)
     expected[pid]=data[:offset]+int(raw).to_bytes(width,'big',signed=signed)+data[offset+width:]
+    if pid == 12 and expected[pid][3] > expected[pid][4]:
+        raise ValueError('Supply maximum below minimum')
     return pid,expected
 
 
