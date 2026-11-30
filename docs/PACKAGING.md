@@ -4,7 +4,10 @@ The **Desktop packages** workflow builds candidate packages on Ubuntu 22.04 x86-
 and Windows Server 2022 x64 using Python 3.11 and pinned Python build dependencies
 in `requirements-build.txt`. It runs the full unit suite, a source smoke test,
 Nuitka standalone compilation with the PySide6 plugin, and a smoke test from the
-actual final package. No controller is used by these automated tests.
+actual final package. Linux additionally exercises the source and standalone
+application with X11/XCB under Xvfb before creating the AppImage. Qt plugin
+loader logs and shared-library resolution are retained as build diagnostics.
+No controller is used by these automated tests.
 
 ## Obtain candidate packages
 

@@ -31,8 +31,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           architecture: x64
@@ -43,7 +43,13 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y patchelf ccache xvfb xauth libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-xinerama0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libnss3 libdbus-1-3 desktop-file-utils
+          sudo apt-get install -y patchelf ccache xvfb xauth desktop-file-utils \
+            libegl1 libgl1 libopengl0 libnss3 libdbus-1-3 libfontconfig1 libfreetype6 \
+            libx11-6 libx11-xcb1 libxrender1 libxext6 libxi6 libxfixes3 libsm6 libice6 \
+            libxkbcommon0 libxkbcommon-x11-0 libxcb1 libxcb-cursor0 libxcb-xinerama0 \
+            libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-util1 \
+            libxcb-render0 libxcb-shape0 libxcb-randr0 libxcb-xfixes0 libxcb-xkb1 \
+            libxcb-sync1 libxcb-shm0 libxcb-xinput0 libxcb-glx0 libxcb-dri3-0 libxcb-present0
 
       - name: Install build dependencies and application
         run: |
@@ -60,6 +66,19 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python packaging/desktop.py --smoke-test source-smoke.json
+
+      - name: Source X11 startup smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: xcb
+          QT_DEBUG_PLUGINS: '1'
+        run: |
+          set -euo pipefail
+          plugin=$(python -c 'from PySide6.QtCore import QLibraryInfo; from pathlib import Path; print(Path(QLibraryInfo.path(QLibraryInfo.LibraryPath.PluginsPath)) / "platforms/libqxcb.so")')
+          test -f "$plugin"
+          ldd "$plugin" | tee source-xcb-ldd.txt
+          timeout 90s xvfb-run -a python packaging/desktop.py --smoke-test source-xcb-smoke.json 2>&1 | tee source-xcb.log
 
       - name: Compile standalone (Linux)
         if: runner.os == 'Linux'
@@ -82,6 +101,19 @@ jobs:
           if ($dirs.Count -ne 1 -or !(Test-Path (Join-Path $dirs[0].FullName 'OumanEH203Manager.exe'))) { throw 'Standalone output missing' }
           "DIST_DIR=$($dirs[0].FullName)" >> $env:GITHUB_ENV
 
+      - name: Standalone X11 startup smoke test (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: xcb
+          QT_DEBUG_PLUGINS: '1'
+        run: |
+          set -euo pipefail
+          plugin=$(find "$DIST_DIR" -name libqxcb.so -print -quit)
+          test -n "$plugin"
+          ldd "$plugin" | tee standalone-xcb-ldd.txt
+          timeout 90s xvfb-run -a "$DIST_DIR/OumanEH203Manager" --smoke-test "$PWD/standalone-xcb-smoke.json" 2>&1 | tee standalone-xcb.log
+
       - name: Stage documentation and dependency notices
         run: python packaging/stage_docs.py "${{ env.DIST_DIR }}"
 
@@ -102,7 +134,7 @@ jobs:
           ARCH=x86_64 ./appimagetool --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir output/Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage
           chmod +x output/*.AppImage
           # Actual bundled GUI with xcb, in a headless virtual display.
-          timeout 90s xvfb-run -a output/Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage --appimage-extract-and-run --smoke-test "$PWD/output/package-smoke.json"
+          QT_QPA_PLATFORM=xcb QT_DEBUG_PLUGINS=1 timeout 90s xvfb-run -a output/Ouman-EH203-Manager-0.1.0a1-linux-x86_64.AppImage --appimage-extract-and-run --smoke-test "$PWD/output/package-smoke.json" 2>&1 | tee appimage-xcb.log
           python -c "import json; assert json.load(open('output/package-smoke.json'))['status']=='ok'"
           (cd output && sha256sum *.AppImage > SHA256SUMS.txt)
 
@@ -125,7 +157,7 @@ jobs:
           "$hash  $(Split-Path -Leaf $zip)" | Set-Content -Encoding ascii output/SHA256SUMS.txt
 
       - name: Upload tested candidate
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: eh203-0.1.0a1-${{ matrix.platform }}
           path: output/
@@ -135,11 +167,18 @@ jobs:
 
       - name: Upload build diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: eh203-build-diagnostics-${{ matrix.platform }}
           path: |
             compilation-report.xml
             source-smoke.json
+            source-xcb-ldd.txt
+            source-xcb-smoke.json
+            source-xcb.log
+            standalone-xcb-ldd.txt
+            standalone-xcb-smoke.json
+            standalone-xcb.log
+            appimage-xcb.log
           if-no-files-found: ignore
           retention-days: 7
