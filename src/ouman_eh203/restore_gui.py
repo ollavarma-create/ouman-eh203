@@ -229,7 +229,7 @@ class RestoreDialog(QDialog):
             return
         confirmation = None
         if self.sim is None:
-            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),self.tr2('Vain eristetty kohdelaite, kuormat irrotettu. Kirjoitus voi muuttaa säätimen toimintaa. Vahvista kirjoittamalla BENCH.','Isolated target controller only, loads disconnected. Writes may change controller operation. Type BENCH to confirm.'))
+            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),self.tr2('Palautus voi muuttaa useita asetuksia ja lähtöjen toimintaa. Varmista turvallinen käyttötila: eristetty kohdelaite, kuormat irrotettu. Vahvista kirjoittamalla BENCH.','Restore can change multiple settings and output operation. Ensure a safe state: isolated target controller, loads disconnected. Type BENCH to confirm.'))
             if not ok or confirmation != 'BENCH':
                 return
         elif QMessageBox.question(self,self.windowTitle(),self.tr2("Palautetaanko asetukset simulaattoriin?","Restore settings to simulator?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
