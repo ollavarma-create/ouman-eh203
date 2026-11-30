@@ -2,6 +2,7 @@
 import sys
 from serial.tools.list_ports import comports
 from pathlib import PurePath, Path
+from . import __version__
 from .offline_gui import OfflinePage
 from threading import Event
 from .backup import acquire, inspection_profile, firmware_version, firmware_warning, load
@@ -92,7 +93,7 @@ class Window(QMainWindow):
         self.settings = settings if settings is not None else QSettings("EH203Manager", "Desktop")
         self.worker = None
         self.backup_worker = None
-        self.setWindowTitle("Ouman EH-203 Manager")
+        self.setWindowTitle(f"Ouman EH-203 Manager {__version__}")
         self.resize(1050, 640)
         root = QWidget()
         self.setCentralWidget(root)
@@ -618,7 +619,7 @@ class Window(QMainWindow):
         fi = self.language.currentText() == 'fi'
         self.snapshot_button.setVisible(selected)
         self.snapshot_label.setVisible(selected)
-        self.setWindowTitle("Ouman EH-203 Manager" + (" *" if self.dirty() else ""))
+        self.setWindowTitle(f"Ouman EH-203 Manager {__version__}" + (" *" if self.dirty() else ""))
         if self.snapshot is None:
             label = 'Valitse varmuuskopio tai simulaatio' if fi else 'Choose backup or simulation'
         elif self.dirty():
@@ -720,6 +721,7 @@ class Window(QMainWindow):
 
 def main():
     app = QApplication(sys.argv)
+    app.setApplicationVersion(__version__)
     window = Window()
     window.show()
     return app.exec()
