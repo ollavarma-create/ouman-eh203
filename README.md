@@ -36,7 +36,7 @@ ouman-eh203 metadata --lang fi
 - [Capture inventory](research/CAPTURE_MANIFEST.md)
 - [Read-only scanner](research/scripts/scan.py)
 
-The native serial interface (4800 8N1) is not Modbus RTU. Native IDs are not Modbus register addresses. Mappings distinguish confirmed, inferred and unknown fields. Read-only is the default; writes require independently validated transitions and verification. Production restoration and unrestricted editing are not supported.
+The native serial interface (4800 8N1) is not Modbus RTU. Native IDs are not Modbus register addresses. Mappings distinguish confirmed, inferred and unknown fields. Read-only is the default; writes require independently validated transitions and verification. Production restoration and unrestricted editing are not supported. The desktop alpha permits ordinary confirmation for a narrow set of bench-tested 2.15 settings and five-point curves; installation suitability and connected-load operation must be assessed separately. Other edits retain isolated-controller confirmation.
 
 ESPHome/Home Assistant monitoring is planned as a separate, strictly read-only project; no separate repository is claimed to exist yet.
 
