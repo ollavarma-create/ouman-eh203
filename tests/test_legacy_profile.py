@@ -78,8 +78,8 @@ class LegacyProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inspection_profile(damaged)
 
-    def test_146_candidate_requires_matching_layout(self):
-        snapshot, _ = self.capture(firmware=146)
+    def test_arbitrary_version_candidate_requires_matching_layout(self):
+        snapshot, _ = self.capture(firmware=147)
         self.assertEqual(inspection_profile(snapshot), 'legacy')
         with self.assertRaises(ValueError):
             verify_read_profile(snapshot, allow_unknown_firmware=True)
@@ -92,7 +92,7 @@ class LegacyProfileTests(unittest.TestCase):
             decode_legacy_curve(bytes(31))
 
     def test_live_legacy_curve_fallback(self):
-        snapshot, sim = self.capture()
+        snapshot, sim = self.capture(firmware=147)
         sim.writes.clear()
         manager = OperationManager('', False, interval=0, factory=lambda: sim)
         samples = {}
@@ -134,6 +134,9 @@ class LegacyProfileTests(unittest.TestCase):
             self.assertEqual(offline.raw.rowCount(), 256)
             self.assertGreater(offline.table.rowCount(), 0)
             self.assertIn('Provisional', offline.status.text())
+            self.assertIn('operation may be unstable', offline.status.text())
+            self.assertIn('operation may be unstable', curves.validation.text())
+            self.assertIn('operation may be unstable', editor.validation.text())
         finally:
             for widget in (editor, curves, offline):
                 widget.close()
