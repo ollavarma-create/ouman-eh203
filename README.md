@@ -8,7 +8,7 @@ The project aims to extend the useful life of existing heating controllers. It u
 
 ## Status: desktop alpha 0.1.0a1
 
-The Python/PySide6 desktop application is implemented. The first public desktop packages are being prepared; see [Releases](https://github.com/ollavarma-create/ouman-eh203/releases) for availability. Linux x86-64 AppImage and Windows x64 portable packages are the intended first distribution formats, not yet verified release artifacts.
+The Python/PySide6 desktop application is implemented. The first public desktop packages are being prepared; see [Releases](https://github.com/ollavarma-create/ouman-eh203/releases) for availability. Linux x86-64 AppImage and Windows x64 portable packages are the intended first distribution formats, not yet verified release artifacts. See [desktop packaging and candidate testing](docs/PACKAGING.md) for CI builds and the release gate.
 
 Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests on 30 November 2026. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
