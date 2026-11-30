@@ -2,7 +2,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QPushButton,QLabel,QFileDialo
     QTableWidget,QTableWidgetItem,QAbstractItemView,QMessageBox,QCheckBox,QInputDialog,QProgressBar)
 from .backup import load, acquire, verify_file
 from .restore import (adaptive_plan as plan, execute_adaptive_simulated as execute_simulated,
-    execute_adaptive_bench as execute_bench, block_identity)
+    execute_adaptive_bench as execute_bench, block_identity, verify_restore_capture)
 from .transport import open_serial
 from PySide6.QtCore import QThread, Signal, QStandardPaths
 from pathlib import Path
@@ -27,7 +27,7 @@ class RestoreWorker(QThread):
                 self.restore_progress.emit('check',0,len(self.steps),0)
                 if self.sim is None:
                     current = load(self.safety_path)
-                    verify_file(current)
+                    verify_restore_capture(current)
                     if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved) != self.steps:
                         raise ValueError('Safety backup or approved plan changed')
                     report = execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,progress=self.restore_progress.emit)
@@ -330,8 +330,8 @@ class RestoreDialog(QDialog):
         identity = firmware(report["source_firmware"])+" → "+firmware(report["target_firmware"])
         if not report["compatible"]:
             warning = self.tr2(
-                "Firmwareyhteensopivuutta ei ole varmennettu. Asetusten palautus voi epäonnistua. Kirjoituksia ei sallita. Jatketaanko yhteensopivuusanalyysiin?",
-                "Firmware compatibility is unverified. Restoration may fail. Writes are not allowed. Continue to compatibility assessment?")
+                "Lohkorakenne ei vastaa palautusmoottorin tukemaa profiilia. Kirjoituksia ei sallita. Jatketaanko yhteensopivuusanalyysiin?",
+                "The block layout does not match the restore engine's supported profile. Writes are not allowed. Continue to compatibility assessment?")
             if QMessageBox.warning(self,self.windowTitle(),identity+"\n"+warning,
                 QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
@@ -339,8 +339,8 @@ class RestoreDialog(QDialog):
                 return False
         if report['compatible'] and report['experimental']:
             warning = self.tr2(
-                'Rakenteet vastaavat samaa protokollaprofiilia. Firmwaremigraatio on kokeellinen ja sallittu vain eristetyllä 2.15-kohdelaitteella. Jatketaanko suunnitteluun?',
-                'Structures match a common protocol profile. Firmware migration is experimental and allowed only on an isolated 2.15 target controller. Continue preview?')
+                'Rakenteet vastaavat samaa protokollaprofiilia. Firmwarea ei ole kattavasti testattu; toiminta voi olla epävakaata. Palautus vain eristetyllä kohdelaitteella. Jatketaanko suunnitteluun?',
+                'Structures match a common protocol profile. Firmware has not been fully tested; operation may be unstable. Restore only on an isolated target controller. Continue preview?')
             if QMessageBox.warning(self,self.windowTitle(),identity+"\n"+warning,
                 QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
@@ -355,7 +355,7 @@ class RestoreDialog(QDialog):
                 self.status.setText(self.tr2("Peruutettu","Cancelled"))
                 return False
         self.status.setText(identity+" · "+self.tr2("Vain suunnittelu","Preview only")+"\n"+
-            (self.tr2("Ei varmennettua firmwareprofiilia; kaikki kirjoitukset estetty.","No validated firmware profile; all writes blocked.") if not report["compatible"] else
+            (self.tr2("Lohkorakenne ei ole tuettu; kaikki kirjoitukset estetty.","Unsupported block layout; all writes blocked.") if not report["compatible"] else
             self.tr2("Suunnitellut kirjoitusoperaatiot: ","Planned write operations: ")+str(len(report["steps"]))+"\n"+
             self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(len(report["excluded_ids"]))))
         self.technical_text = self.tr2('Protokollaprofiili: ','Protocol profile: ')+report['profile']+'\n'+self.tr2("Suunnitellut kirjoitus-ID:t: ","Planned write IDs: ")+str(report["steps"])+"\n"+self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(report["excluded_ids"])
