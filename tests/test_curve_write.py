@@ -57,6 +57,69 @@ class CurveWriteTests(unittest.TestCase):
         self.assertEqual(progress[-1],(256,256))
         self.assertTrue(verify_read_profile(result,allow_unknown_firmware=True))
 
+    def test_routine_policy_and_confirmation_guard(self):
+        from ouman_eh203.bench_parameter import draft_write_policy, execute_draft
+        routine=draft_preview(self.snapshot,{'dhw_setpoint':'58.9'},expanded=True)
+        self.assertEqual(draft_write_policy(routine),'routine')
+        isolated=draft_preview(self.snapshot,{'l1_p_band':141},expanded=True)
+        self.assertEqual(draft_write_policy(isolated),'isolated')
+        mixed=draft_preview(self.snapshot,{'dhw_setpoint':'58.9','l1_p_band':141},expanded=True)
+        self.assertEqual(draft_write_policy(mixed),'isolated')
+        curve=curve_draft_preview(self.snapshot,65,((-20,55),(-8,45),(0,36),(5,30),(20,20)))
+        self.assertEqual(draft_write_policy(curve),'routine')
+        legacy=draft_preview(self.snapshot,{'dhw_setpoint':'58.9'})
+        self.assertEqual(draft_write_policy(legacy),'isolated')
+        with patch('ouman_eh203.bench_parameter.open_serial') as port:
+            for approved in (isolated,mixed,legacy):
+                with self.assertRaises(ValueError):
+                    execute_draft('/dev/test',self.snapshot,approved,self.directory/'safe.json',
+                                  self.directory/'journal.json',confirmation='APPLY')
+            port.assert_not_called()
+            with patch('ouman_eh203.bench_parameter._apply_draft') as apply:
+                execute_draft('/dev/test',self.snapshot,curve,self.directory/'safe.json',
+                              self.directory/'journal.json',confirmation='APPLY')
+                self.assertEqual(apply.call_args.kwargs['confirmation'],'APPLY')
+
+    def test_experimental_firmware_never_uses_routine_confirmation(self):
+        from ouman_eh203.bench_parameter import draft_write_policy, execute_draft
+        identity=bytearray(self.sim.blocks[1])
+        identity[8]=216
+        self.sim.blocks[1]=bytes(identity)
+        full=acquire(self.sim,self.directory/'fw216-policy.json',0,progress=lambda *_:None)
+        points=list(decode_curve(self.sim.blocks[65]).active)
+        x,y=points[1]
+        points[1]=(x,y-1)
+        approved=curve_draft_preview(full,65,points,experimental_firmware=True)
+        self.assertEqual(draft_write_policy(approved),'experimental_firmware')
+        with patch('ouman_eh203.bench_parameter.open_serial') as port:
+            with self.assertRaises(ValueError):
+                execute_draft('/dev/test',full,approved,self.directory/'safe.json',
+                              self.directory/'journal.json',confirmation='APPLY')
+            port.assert_not_called()
+
+    def test_confirmation_ui_has_safe_default_and_explicit_choice(self):
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication,QMessageBox
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.write_confirmation import confirm_write
+        app=QApplication.instance() or QApplication([])
+        approved=draft_preview(self.snapshot,{'dhw_setpoint':'58.9'},expanded=True)
+        with patch('ouman_eh203.write_confirmation.QMessageBox') as box:
+            box.Icon=QMessageBox.Icon
+            box.ButtonRole=QMessageBox.ButtonRole
+            message=box.return_value
+            write,cancel=object(),object()
+            message.addButton.side_effect=[write,cancel]
+            message.clickedButton.return_value=cancel
+            self.assertIsNone(confirm_write(None,approved,['test'],'en'))
+            message.setDefaultButton.assert_called_once_with(cancel)
+            message.setEscapeButton.assert_called_once_with(cancel)
+            message.addButton.side_effect=[write,cancel]
+            message.clickedButton.return_value=write
+            self.assertEqual(confirm_write(None,approved,['test'],'en'),'APPLY')
+
     def test_independent_curve_and_mirror_preserve_unknown_bytes(self):
         for pid,mirror,other in ((65,12,66),(66,14,65)):
             with self.subTest(pid=pid):
