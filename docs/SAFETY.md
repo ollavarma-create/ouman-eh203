@@ -1,5 +1,7 @@
 # Safety and data handling
 
+> Historical research / design record. Some statements describe earlier milestones, not the current desktop alpha. For current operation and write policy, see the [English user guide](USER_GUIDE.md), [Finnish user guide](KAYTTOOHJE.md) and [alpha testing instructions](ALPHA_TESTING.md). The historical bench safeguards still apply to experimental research.
+
 This is reverse-engineering research on a heating controller, **not an approved controller replacement or commercial service tool**.
 
 - Use a bench controller where possible. A heating installation may control circulation, valves, DHW temperatures and safety alarms.
