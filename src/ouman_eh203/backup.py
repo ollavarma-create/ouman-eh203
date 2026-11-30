@@ -358,16 +358,16 @@ def main(argv=None):
                 result = acquire(ser, args.output, args.delay, quick=args.quick)
             if not result['complete']:
                 raise ValueError('Incomplete acquisition; preserved partial evidence')
-            verify_read_profile(result)
-            print('Complete capture verified:', args.output)
+            profile = inspection_profile(result)
+            print('Complete raw capture verified:', args.output, '| interpretation:', profile)
         elif args.action == 'verify':
-            verify_read_profile(load(args.capture))
-            print('Capture structurally verified; not yet a complete settings backup')
+            profile = inspection_profile(load(args.capture))
+            print('Capture structurally verified; not yet a complete settings backup | interpretation:', profile)
         elif args.action == 'export':
             atomic_json(args.output, known_fields(load(args.capture), read_only_profile=True))
             print('Selective read-only settings export:', args.output)
         else:
-            report = compare(load(args.first), load(args.second), read_only_profile=not args.same_device)
+            report = compare(load(args.first), load(args.second), inspection=not args.same_device)
             atomic_json(args.output, report)
             print('Comparison:', report['status'], '| changed raw IDs:', report['raw_payload_changed_ids'])
             if report['known_field_changes']:
