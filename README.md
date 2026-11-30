@@ -8,9 +8,9 @@ The project aims to extend the useful life of existing heating controllers. It u
 
 ## Status: desktop alpha 0.1.0a1
 
-The Python/PySide6 desktop application is implemented. The first public desktop packages are being prepared; see [Releases](https://github.com/ollavarma-create/ouman-eh203/releases) for availability. Linux x86-64 AppImage and Windows x64 portable packages are the intended first distribution formats, not yet verified release artifacts. See [desktop packaging and candidate testing](docs/PACKAGING.md) for CI builds and the release gate.
+The Python/PySide6 desktop application is implemented. The first public desktop packages are being prepared; see [Releases](https://github.com/ollavarma-create/ouman-eh203/releases) for availability. Linux x86-64 AppImage and Windows x64 portable candidates have passed automated package smoke tests and manual startup on Fedora and Windows 11. Windows physical serial communication remains unverified because the available legacy PL2303HXA adapter lacks a supported driver. Public binary distribution remains subject to the license review. See [desktop packaging and candidate testing](docs/PACKAGING.md) for CI builds and the release gate.
 
-Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests on 30 November 2026. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
+Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests before packaging on 30 November 2026; later CI added packaging and TLS regressions. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
 ## What you can do
 
@@ -33,7 +33,7 @@ Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2
 4. Open **Configuration** → **Take backup** and save the complete JSON privately before considering any change.
 5. Read the [user guide](docs/USER_GUIDE.md), especially the write restrictions and recovery section. Finnish instructions: [Käyttöohje](docs/KAYTTOOHJE.md).
 
-The native protocol uses **4800 baud, 8N1**, no flow control. It is not Modbus RTU. A USB–TTL cable is not a suitable direct connection. See [hardware notes](docs/HARDWARE.md). Windows requires a functioning driver for the specific USB–RS232 adapter.
+The native protocol uses **4800 baud, 8N1**, no flow control. It is not Modbus RTU. A USB–TTL cable is not a suitable direct connection. See [hardware notes](docs/HARDWARE.md). Windows requires a functioning driver for the specific USB–RS232 adapter. Unsigned Windows candidates may be blocked by Smart App Control or warned about by SmartScreen; see the [packaging notes](docs/PACKAGING.md#windows-security-and-adapters).
 
 ### Run from source
 
@@ -88,4 +88,4 @@ Some research documents describe earlier milestones rather than current UI behav
 
 No telemetry or mandatory cloud services. Backups and journals are local; treat them as sensitive. The application can retrieve a manufacturer manual at the user's request or import a local PDF. Manufacturer manuals are not bundled.
 
-This is an independent reverse-engineering project, not affiliated with or endorsed by Ouman. It is not a certified service tool or a substitute for installation-specific safety procedures. [MIT license](LICENSE).
+This is an independent reverse-engineering project, not affiliated with or endorsed by Ouman. It is not a certified service tool or a substitute for installation-specific safety procedures. [MIT license](LICENSE) for this project's own code. Binary packages also contain separately licensed third-party components; see [third-party notices](packaging/THIRD_PARTY.md).

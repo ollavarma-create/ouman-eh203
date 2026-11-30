@@ -44,6 +44,25 @@ unsigned. Do not bypass OS warnings indiscriminately; verify provenance.
 AppImage uses bundled Qt and the host's Linux ABI and graphics stack; not all
 Linux distributions or older systems have been tested.
 
+## Windows security and adapters
+
+The Windows candidate is unsigned. Manual testing on Windows 11 on 30 November
+2026 observed Smart App Control blocking the executable, followed by a
+SmartScreen unrecognized-app warning. These messages did not identify a specific
+malware detection. Startup and default simulator monitoring subsequently worked.
+Verify the package's provenance and SHA-256; do not disable antivirus, driver
+signature enforcement or managed security policies to use the application.
+If local policy blocks the package, report it as blocked or use a separate test
+environment. The application does not require administrator privileges for normal use.
+
+The available Prolific PL2303HXA USB–RS232 adapter was identified in Device
+Manager as phased out since 2012. The same adapter works on Linux, but the
+Windows driver did not expose a usable serial connection. Physical Windows
+communication, hardware writes and Windows manual HTTPS downloads remain
+unverified. Use a true RS-232 adapter with a supported driver; never use an
+untrusted legacy driver package. The issue is recorded as driver-blocked, not
+an application serial test failure.
+
 ## What the tests establish
 
 The smoke test checks startup with serial mode selected but no connection,
@@ -79,7 +98,7 @@ No private captures should be included with distributed candidates.
 - Verify artifact SHA-256, package identity and intended contents.
 - Manually test Fedora AppImage and Windows portable package; report untested or
   driver-blocked functionality explicitly.
-- Review bundled license texts, Qt/PDFium and other third-party notices and
+- Review the [binary license audit](BINARY_LICENSE_AUDIT.md), bundled license texts, Qt/PDFium and other third-party notices and
   corresponding source/relinking obligations against the exact built packages
   (see `packaging/THIRD_PARTY.md`). Check the build tool hashes and dependency
   inventory. This workflow is not a reproducible-build or license audit.
