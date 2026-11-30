@@ -204,7 +204,6 @@ class CurvePage(QWidget):
         row = QHBoxLayout()
         layout.addLayout(row, 1)
         self.panels = []
-        self.edit_buttons = []
         for circuit in (1,2):
             group = QGroupBox(f"L{circuit}")
             box = QVBoxLayout(group)
@@ -213,10 +212,6 @@ class CurvePage(QWidget):
             box.addWidget(status)
             box.addWidget(plot, 1)
             box.addWidget(details)
-            edit = QPushButton()
-            edit.clicked.connect(lambda checked=False, p=plot: self.edit_curve(p))
-            box.addWidget(edit)
-            self.edit_buttons.append(edit)
             row.addWidget(group)
             self.panels.append((status,details,plot))
         self.note = QLabel()
@@ -238,20 +233,11 @@ class CurvePage(QWidget):
         self.timer.start(1000)
         self.translate("en")
 
-    def edit_curve(self, plot):
-        if plot.curve is not None:
-            dialog = CurveEditor(plot.curve,plot.outdoor,self.fi,self)
-            dialog.exec()
-            dialog.deleteLater()
-
     def translate(self, lang):
         self.fi = lang == "fi"
-        for button in self.edit_buttons:
-            button.setText('Muokkaa luonnosta' if self.fi else 'Edit draft')
         self.settings_button.setText("Lue ja muokkaa lämmityskäyriä" if self.fi else "Read and edit heating curves")
         self.help.setText("Käsikirja" if self.fi else "Manual")
         self.legend.setText('<span style="color:#26965b">●</span> ' + ("Säätökäyrä" if self.fi else "Heating curve") + ' &nbsp; <span style="color:#d94b42">●</span> ' + ("Mitattu menovesi" if self.fi else "Measured supply") + ' &nbsp; <span style="color:#4389dc">●</span> ' + ("Laskennallinen tavoite" if self.fi else "Calculated target"))
-        self.note.setText("Valvontanäkymä on vain luku. Pysäytä valvonta ennen kirjoittamista. X-päätepisteet ja 3-pistekäyrän X-arvot perustuvat käsikirjaan." if self.fi else "Monitoring is read only. Stop monitoring before writing. Endpoint X and three-point X values follow the manual.")
         self.refresh()
 
     def begin(self):
@@ -268,6 +254,10 @@ class CurvePage(QWidget):
         self.refresh()
 
     def refresh(self):
+        if self.connected:
+            self.note.setText("Valvonta käynnissä. Pysäytä valvonta ennen käyrien muokkaamista." if self.fi else "Monitoring active. Stop monitoring before editing curves.")
+        else:
+            self.note.setText("Voit lukea ja muokata käyriä ilman käytönvalvontaa. Valitse kohdelaite tai varmuuskopiosimulaattori." if self.fi else "Read and edit curves without starting monitoring. Select a target controller or backup simulator.")
         now = datetime.now(timezone.utc)
         def fresh(key):
             item = self.samples.get(key)
@@ -284,7 +274,6 @@ class CurvePage(QWidget):
             curve = fresh(65+i)
             plot.fi = self.fi
             plot.curve = curve
-            self.edit_buttons[i].setEnabled(curve is not None)
             plot.outdoor = fresh(18)
             plot.supply = fresh(20 if i==0 else 26)
             plot.target = fresh("l1_target") if i==0 else None
