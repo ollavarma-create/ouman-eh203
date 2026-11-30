@@ -103,7 +103,7 @@ class RestoreDialog(QDialog):
             ["Parametri","Kohde nyt","Palautettava","Yksikkö","Tila"],
             ["Parameter","Target now","Desired","Unit","Status"]))
         layout.addWidget(self.table)
-        self.apply_button = QPushButton((self.tr2('Palauta simulaattoriin','Restore to simulator') if sim is not None else self.tr2('Palauta testilaitteeseen','Restore to bench controller')))
+        self.apply_button = QPushButton((self.tr2('Palauta simulaattoriin','Restore to simulator') if sim is not None else self.tr2('Palauta kohdelaitteeseen','Restore to target controller')))
         self.apply_button.setEnabled(False)
         self.apply_button.clicked.connect(self.apply_restore)
         layout.addWidget(self.apply_button)
@@ -229,7 +229,7 @@ class RestoreDialog(QDialog):
             return
         confirmation = None
         if self.sim is None:
-            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),self.tr2('Vain eristetty testilaite, kuormat irrotettu. Kirjoitus voi muuttaa säätimen toimintaa. Vahvista kirjoittamalla BENCH.','Isolated bench controller only, loads disconnected. Writes may change controller operation. Type BENCH to confirm.'))
+            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),self.tr2('Vain eristetty kohdelaite, kuormat irrotettu. Kirjoitus voi muuttaa säätimen toimintaa. Vahvista kirjoittamalla BENCH.','Isolated target controller only, loads disconnected. Writes may change controller operation. Type BENCH to confirm.'))
             if not ok or confirmation != 'BENCH':
                 return
         elif QMessageBox.question(self,self.windowTitle(),self.tr2("Palautetaanko asetukset simulaattoriin?","Restore settings to simulator?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
@@ -339,8 +339,8 @@ class RestoreDialog(QDialog):
                 return False
         if report['compatible'] and report['experimental']:
             warning = self.tr2(
-                'Rakenteet vastaavat samaa protokollaprofiilia. Firmwaremigraatio on kokeellinen ja sallittu vain eristetyllä 2.15-testilaitteella. Jatketaanko suunnitteluun?',
-                'Structures match a common protocol profile. Firmware migration is experimental and allowed only on an isolated 2.15 bench controller. Continue preview?')
+                'Rakenteet vastaavat samaa protokollaprofiilia. Firmwaremigraatio on kokeellinen ja sallittu vain eristetyllä 2.15-kohdelaitteella. Jatketaanko suunnitteluun?',
+                'Structures match a common protocol profile. Firmware migration is experimental and allowed only on an isolated 2.15 target controller. Continue preview?')
             if QMessageBox.warning(self,self.windowTitle(),identity+"\n"+warning,
                 QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
