@@ -52,13 +52,11 @@ class CurveSettingsDialog(QDialog):
         self.setWindowTitle(self.t('Lämmityskäyrien asetukset','Heating curve settings'))
         self.resize(880,530)
         layout=QVBoxLayout(self)
-        warning=QLabel(self.t(
-            'Muutokset koskevat vain simulaattoria.' if sim is not None else
-            'Kokeelliset kirjoitukset: vain eristetty kohdelaite, kuormat irrotettu.',
-            'Changes affect only the simulator.' if sim is not None else
-            'Experimental writes: isolated target controller only, loads disconnected.'))
-        warning.setWordWrap(True)
-        layout.addWidget(warning)
+        if sim is not None:
+            notice=QLabel(self.t('Muutokset koskevat vain simulaattoria.',
+                                 'Changes affect only the simulator.'))
+            notice.setWordWrap(True)
+            layout.addWidget(notice)
         self.read_button=QPushButton(self.t('Lue lämmityskäyrät','Read heating curves'))
         self.read_button.clicked.connect(self.capture)
         layout.addWidget(self.read_button)
@@ -241,8 +239,8 @@ class CurveSettingsDialog(QDialog):
             warning=self.t('VAROITUS: firmwarea ei ole kirjoitustestattu. Tarkista käyrä LCD:ltä ja säätimen toiminta ennen käyttöönottoa.',
                            'WARNING: firmware write behavior is untested. Check LCD curve and controller operation before commissioning.')+'\n' if approved.experimental_firmware else ''
             confirmation,ok=QInputDialog.getText(self,self.windowTitle(),warning+prompt+
-                self.t('Kuormat irrotettu? Vahvista kirjoittamalla ',
-                       'Loads disconnected? Type to confirm: ')+required)
+                self.t('Kirjoita vain eristettyyn kohdelaitteeseen, jonka kuormat on irrotettu. Vahvista kirjoittamalla ',
+                       'Write only to an isolated target controller with loads disconnected. Type to confirm: ')+required)
             if not ok or confirmation!=required:
                 return
         else:
