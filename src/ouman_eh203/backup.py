@@ -156,9 +156,6 @@ LEGACY_READ_LENGTHS = {pid: (2 if pid in (58, 59) else size)
 def inspection_profile(snapshot):
     """Classify a structurally verified capture for inspection, never for writes."""
     verify_file(snapshot, structural_only=True)
-    firmware = firmware_version(snapshot)
-    if firmware != '2.15' and set(snapshot['records']) != {str(i) for i in range(256)}:
-        raise ValueError('Full discovery capture required for unverified firmware')
     lengths = {int(k): len(bytes.fromhex(v['data'])) for k, v in snapshot['records'].items()
                if v['status'] == 'accepted'}
     if lengths == READ_LENGTHS:
@@ -174,7 +171,10 @@ def inspection_fields(snapshot):
     if profile == 'modern':
         return _decode_fields(snapshot, FIELDS)
     if profile == 'legacy':
-        return _decode_fields(snapshot, [f for f in FIELDS if f[1] in (12, 13, 14, 16, 44, 47)])
+        fields = _decode_fields(snapshot, [f for f in FIELDS if f[1] in (12, 13, 14, 16, 44, 47)])
+        for field in fields.values():
+            field['confidence'] = 'layout_candidate'
+        return fields
     return {}
 
 
@@ -196,8 +196,6 @@ def verify_read_profile(snapshot, *, allow_unknown_firmware=False):
     """Read-only interpretation; does not authorize restore or simulation."""
     verify_file(snapshot, structural_only=True)
     firmware = firmware_version(snapshot)
-    if firmware not in ('2.15', '2.16') and not allow_unknown_firmware:
-        raise ValueError('Unknown read profile: ' + firmware)
     if firmware != '2.15' and allow_unknown_firmware and set(snapshot['records'])!={str(i) for i in range(256)}:
         raise ValueError('Full discovery capture required for unverified firmware')
     lengths = {int(k): len(bytes.fromhex(v['data'])) for k,v in snapshot['records'].items()
@@ -369,7 +367,12 @@ def main(argv=None):
             profile = inspection_profile(load(args.capture))
             print('Capture structurally verified; not yet a complete settings backup | interpretation:', profile)
         elif args.action == 'export':
-            atomic_json(args.output, known_fields(load(args.capture), read_only_profile=True))
+            snapshot = load(args.capture)
+            fields = inspection_fields(snapshot)
+            atomic_json(args.output, {'schema': 'ouman.eh203.known-settings.v1',
+                'source_records_sha256': snapshot['records_sha256'], 'model': 'EH-203',
+                'firmware': firmware_version(snapshot), 'read_only': True, 'fields': fields,
+                'note': 'Selective observations only; check the LCD. Not a complete portable configuration.'})
             print('Selective read-only settings export:', args.output)
         else:
             report = compare(load(args.first), load(args.second), inspection=not args.same_device)
