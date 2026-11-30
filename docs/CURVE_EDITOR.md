@@ -28,8 +28,7 @@ The backup simulator uses the same guarded transaction without a physical
 port. Simulated writes are not evidence of firmware acceptance.
 
 UI terms use target controller rather than bench controller where applicable.
-No production-write authorization is added. Restore firmware policy and
-capture performance optimization are unchanged.
+No production-write authorization is added. Restore firmware policy is unchanged.
 
 ## Physical acceptance
 
@@ -53,3 +52,13 @@ Screenshots show an L1 multi-coordinate proposal and live updated curve.
 The redundant monitoring-only draft action was removed following feedback.
 The final UI-only change still requires regression confirmation. L2 and
 power-cycle acceptance are not explicitly established by this report.
+
+## Settings capture optimization
+
+Both physical settings editors select the capture profile from the first
+ID1 response. Firmware 2.15 uses the established 72-ID profile without
+repeating ID1. Other firmware retains full 256-ID discovery for the
+experimental write policy. Profile validation remains mandatory; a mismatch
+blocks editing. Explicit full backups and write-time safety/post-write
+captures are unchanged. The physical curve editor presents its isolation
+requirement at write confirmation instead of in the read-only view.
