@@ -6,11 +6,11 @@ from uuid import uuid4
 from PySide6.QtCore import QThread, Signal, QStandardPaths
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QPushButton, QInputDialog, QTableWidget, QTableWidgetItem,
-    QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout)
+    QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
 from .backup import acquire, verify_file, known_fields
-from .bench_parameter import DRAFT_KEYS, DRAFT_MAP, draft_preview, execute_draft
+from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_limits,
+    expanded_draft_preview as draft_preview, execute_draft)
 from .metadata import PARAMETERS
-from .validation import BOUNDS
 from .transport import open_serial
 
 
@@ -48,11 +48,12 @@ class BenchParameterDialog(QDialog):
         self.worker = self.snapshot = None
         self.phase_text = ''
         self.original = {}
+        self.observed = {}
         self.values = {}
         self.approved = None
         self.directory = Path(QStandardPaths.writableLocation(
             QStandardPaths.StandardLocation.AppDataLocation)) / 'bench-edits'
-        self.setWindowTitle(self.t('Testilaitteen asetukset', 'Bench controller settings'))
+        self.setWindowTitle(self.t('Laitteen asetukset', 'Controller settings'))
         self.resize(940, 620)
         layout = QVBoxLayout(self)
         warning = QLabel(self.t('Kokeellinen: vain eristetty EH-203 2.15, kuormat irrotettu. Kynä muuttaa vain paikallista luonnosta.',
@@ -62,10 +63,21 @@ class BenchParameterDialog(QDialog):
         self.read_button = QPushButton(self.t('Lue testilaite', 'Read bench controller'))
         self.read_button.clicked.connect(self.capture)
         layout.addWidget(self.read_button)
-        self.table = QTableWidget(len(DRAFT_KEYS), 6)
+        filter_row = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(self.t('Hae asetuksia', 'Search settings'))
+        self.search.textChanged.connect(self.filter_rows)
+        filter_row.addWidget(self.search)
+        self.only_editable = QCheckBox(self.t('Vain ohjelmallisesti muokattavat','Only software-editable'))
+        self.only_editable.setChecked(True)
+        self.only_editable.toggled.connect(self.filter_rows)
+        filter_row.addWidget(self.only_editable)
+        layout.addLayout(filter_row)
+        self.keys = sorted(FIELD_MAP, key=lambda k: (self.group_order(k), PARAMETERS[k]['label'][lang] or k))
+        self.table = QTableWidget(len(self.keys), 6)
         self.table.setHorizontalHeaderLabels(self.t(
-            ['Piiri', 'Parametri', 'Nykyinen', 'Luonnos', 'Testialue', 'Muokkaa'],
-            ['Circuit', 'Parameter', 'Current', 'Draft', 'Bench range', 'Edit']))
+            ['Ryhmä', 'Parametri', 'Nykyinen', 'Luonnos', 'Kirjoitusalue / tila', 'Muokkaa'],
+            ['Group', 'Parameter', 'Current', 'Draft', 'Write range / status', 'Edit']))
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -91,31 +103,96 @@ class BenchParameterDialog(QDialog):
         self.close_button.clicked.connect(self.reject)
         layout.addWidget(self.close_button)
         self.pencils = {}
-        for row, key in enumerate(DRAFT_KEYS):
+        for row, key in enumerate(self.keys):
             self.table.setItem(row, 0, QTableWidgetItem(self.circuit(key)))
-            self.table.setItem(row, 1, QTableWidgetItem(PARAMETERS[key]['label'][lang]))
-            factor, unit = DRAFT_MAP[key][-2:]
-            lo, hi = PARAMETERS[key]['manual_range']
-            blo, bhi = [Decimal(x)*Decimal(factor) for x in BOUNDS[key]]
-            bounds = f'{max(lo,blo)}…{min(hi,bhi)} {unit}'
-            self.table.setItem(row, 4, QTableWidgetItem(bounds.rstrip()))
-            pencil = QPushButton('✎')
-            pencil.setAccessibleName(self.t('Muokkaa ', 'Edit ') + self.label(key))
-            pencil.setToolTip(pencil.accessibleName())
-            pencil.clicked.connect(lambda checked=False, k=key: self.edit(k))
+            self.table.setItem(row, 1, QTableWidgetItem(PARAMETERS[key]['label'][lang] or key))
+            factor, unit = FIELD_MAP[key][-2:]
+            limits = editor_limits(key)
+            if limits is None:
+                bounds = self.t('Vain luku / käsin', 'Read only / manual')
+            elif key in EXACT_EDITOR_KEYS:
+                lo, hi = limits
+                bounds = self.t('Rajattu: ', 'Exact: ') + f'{lo} → {hi} {unit}'
+            else:
+                lo, hi = limits
+                bounds = f'{lo}…{hi} {unit}'
+            item = QTableWidgetItem(bounds.rstrip())
+            item.setToolTip(self.manual_hint(key))
+            self.table.setItem(row, 4, item)
+            pencil = QPushButton('✎' if limits is not None else 'ⓘ')
+            pencil.setAccessibleName(self.t('Muokkaa ', 'Edit ') + self.label(key)
+                if limits is not None else self.t('Käsin: ', 'Manual: ') + self.label(key))
+            pencil.setToolTip(self.manual_hint(key))
+            if limits is not None:
+                pencil.clicked.connect(lambda checked=False, k=key: self.edit(k))
+                self.pencils[key] = pencil
+            else:
+                pencil.clicked.connect(lambda checked=False, k=key: self.show_manual(k))
             self.table.setCellWidget(row, 5, pencil)
-            self.pencils[key] = pencil
+        self.filter_rows()
         self.refresh()
 
     def t(self, fi, en):
         return fi if self.lang == 'fi' else en
 
+    def group_order(self,key):
+        if '_curve_' in key:
+            return 5
+        if key.startswith('l1_'):
+            return 0
+        if key.startswith('l2_'):
+            return 1
+        if key.startswith('dhw_'):
+            return 2
+        if key.startswith(('r1_','r2_','pump_')):
+            return 3
+        return 4
+
     def circuit(self, key):
-        return {'l1': self.t('L1', 'H1'), 'l2': self.t('L2', 'H2'),
-                'dhw': self.t('LV', 'DHW')}[key.split('_', 1)[0]]
+        return (self.t('L1','H1'),self.t('L2','H2'),self.t('LV','DHW'),
+                self.t('Releet / pumput','Relays / pumps'),self.t('Muut','Other'),
+                self.t('Lämmityskäyrät','Heating curves'))[self.group_order(key)]
 
     def label(self, key):
-        return self.circuit(key) + ' · ' + PARAMETERS[key]['label'][self.lang]
+        return self.circuit(key) + ' · ' + (PARAMETERS[key]['label'][self.lang] or key)
+
+    def manual_hint(self,key):
+        meta=PARAMETERS[key]
+        path=list(meta.get('menu_path',{}).get(self.lang) or [])
+        label=meta.get('lcd_label',{}).get(self.lang)
+        if label and label not in path:
+            path.append(label)
+        hint=' → '.join(path) or self.t('Tarkista säätimen käyttöohje ja LCD-valikot.',
+                                        'Consult the controller manual and LCD menus.')
+        page=meta.get('manual_page',{}).get(self.lang)
+        if page is not None:
+            hint += '\n'+self.t('Ohjekirjan sivu ', 'Manual page ')+str(page)
+        if key in EXACT_EDITOR_KEYS:
+            hint += '\n'+self.t('Vain näytetty siirtymä ja varmennetut riippuvuudet.',
+                                  'Only the shown transition and validated dependencies.')
+        return hint
+
+    def show_manual(self,key):
+        QMessageBox.information(self,self.label(key),self.t(
+            'Ohjelmallista kirjoitusta ei ole hyväksytty. Tarkista asetus säätimestä.',
+            'Software writing is not authorized. Check the setting on the controller.')
+            +'\n'+self.manual_hint(key))
+
+    def filter_rows(self,*_):
+        query=self.search.text().strip().casefold()
+        for row,key in enumerate(self.keys):
+            matches=query in (self.label(key)+' '+key).casefold()
+            self.table.setRowHidden(row,not matches or
+                (self.only_editable.isChecked() and key not in EDITOR_KEYS))
+
+    def display_value(self,key,value):
+        if value is None:
+            return '—'
+        unit=FIELD_MAP[key][-1]
+        choice=PARAMETERS[key].get('choices',{}).get(int(value)) if unit=='enum' else None
+        if choice and value==int(value):
+            return f"{choice[self.lang]} ({value})"
+        return f'{value} {unit}'.rstrip()
 
     def dirty(self):
         return self.values != self.original
@@ -137,12 +214,11 @@ class BenchParameterDialog(QDialog):
 
     def refresh(self):
         self.approved = None
-        for row, key in enumerate(DRAFT_KEYS):
-            unit = DRAFT_MAP[key][-1]
-            old = self.original.get(key)
-            new = self.values.get(key)
+        for row, key in enumerate(self.keys):
+            old = self.observed.get(key)
+            new = self.values.get(key,old)
             for column, value in ((2, old), (3, new)):
-                item = QTableWidgetItem('—' if value is None else f'{value} {unit}'.rstrip())
+                item = QTableWidgetItem(self.display_value(key,value))
                 if column == 3 and new != old:
                     font = item.font()
                     font.setBold(True)
@@ -157,19 +233,18 @@ class BenchParameterDialog(QDialog):
                     f' · {len(self.approved.changes)} ' + self.t('muutosta', 'changes') +
                     f' · {len(self.approved.steps)} ' + self.t('lohkokirjoitusta', 'block writes'))
             except (ValueError, ArithmeticError, OverflowError) as exc:
-                self.validation.setText(self.t('Tarkista luonnos: ', 'Check draft: ') + str(exc))
+                self.validation.setText(self.t('Tarkista luonnos tai tee estetty muutos käsin: ', 'Check draft or make the blocked change manually: ') + str(exc))
         self.controls()
 
     def edit(self, key):
-        if self.worker is not None or self.snapshot is None:
+        if self.worker is not None or self.snapshot is None or key not in EDITOR_KEYS:
             return
-        meta = PARAMETERS[key]
-        factor, unit = DRAFT_MAP[key][-2:]
-        low, high = meta['manual_range']
+        factor, unit = FIELD_MAP[key][-2:]
+        low, high = editor_limits(key)
         value, ok = QInputDialog.getText(self, self.windowTitle(),
             self.label(key) + (f' ({unit})' if unit else '') + '\n' +
-            self.t('Ohjekirjan alue', 'Manual range') + f': {low}…{high}\n' +
-            self.t('Askel', 'Step') + f': {factor}',
+            self.t('Kirjoitusalue / siirtymä', 'Write range / transition') + f': {low}…{high}\n' +
+            self.t('Askel', 'Step') + f': {factor}\n'+self.manual_hint(key),
             text=str(self.values[key]))
         if not ok:
             return
@@ -191,7 +266,8 @@ class BenchParameterDialog(QDialog):
     def set_snapshot(self, snapshot):
         self.snapshot = snapshot
         fields = {} if snapshot is None else known_fields(snapshot)['fields']
-        self.original = {key: Decimal(fields[key]['value']) for key in DRAFT_KEYS} if snapshot is not None else {}
+        self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
+        self.original = {key: self.observed[key] for key in EDITOR_KEYS} if snapshot is not None else {}
         self.values = dict(self.original)
         self.refresh()
 
@@ -239,7 +315,7 @@ class BenchParameterDialog(QDialog):
         if self.worker is not None or self.approved is None or not self.approved.steps:
             return
         approved = self.approved
-        lines = [f'{self.label(k)}: {old} → {new} {DRAFT_MAP[k][-1]}'.rstrip()
+        lines = [f'{self.label(k)}: {old} → {new} {FIELD_MAP[k][-1]}'.rstrip()
                  for k, old, new in approved.changes]
         confirmation, ok = QInputDialog.getText(self, self.windowTitle(),
             '\n'.join(lines) + '\n' +
