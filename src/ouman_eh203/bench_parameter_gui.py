@@ -30,7 +30,7 @@ class BenchWorker(QThread):
             if self.approved is None:
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
-                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit)
+                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit, settings_profile=True)
                 verify_read_profile(result, allow_unknown_firmware=True)
                 self.outcome.emit(result, str(self.path))
             else:
