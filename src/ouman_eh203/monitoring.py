@@ -74,7 +74,7 @@ class OperationManager:
         try:
             ident = read_block(ser, 1)
             identity(ident.hex(" "))
-            legacy_candidate = len(ident) >= 9 and ident[4:7] == b'203' and ident[8] in (143, 146)
+            legacy_candidate = len(ident) >= 9 and ident[4:7] == b'203'
             while not self.stop_event.is_set():
                 routing = None
                 for pid in POLL_IDS:
