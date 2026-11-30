@@ -1,10 +1,10 @@
 """Offline assessment only; never authorizes or executes writes."""
 from .backup import verify_file, verify_read_profile, known_fields
 from .restore import compatibility, block_identity, plan
-from .restore import IDS
+from .restore import IDS, restore_report
 from .validation import block
 
-def preview(source, target):
+def preview(source, target, *, adaptive=False):
     for snap in (source, target):
         verify_file(snap, structural_only=True)
     report = compatibility(block_identity(source), block_identity(target))
@@ -27,12 +27,26 @@ def preview(source, target):
         report['status'] = 'no_changes'
         return report
     try:
-        steps = plan(source, target, allow_device_mismatch=True,
-                     allow_firmware_mismatch=report['experimental'])
+        options = dict(allow_device_mismatch=True,
+                       allow_firmware_mismatch=report['experimental'])
+        if adaptive:
+            options['adaptive'] = True
+        steps = plan(source, target, **options)
     except ValueError as exc:
         report['status'] = 'blocked'
         report['reason'] = str(exc)
         return report
     report['steps'] = [pid for pid, _, _ in steps]
     report['status'] = 'preview_only'
+    if adaptive:
+        final = steps[-1][2] if steps else {i:block(target,i) for i in IDS}
+        projected = restore_report(source,final)
+        report['projected'] = projected
+        if not steps:
+            report['status'] = 'manual_only'
     return report
+
+
+def adaptive_preview(source,target):
+    return preview(source,target,adaptive=True)
+

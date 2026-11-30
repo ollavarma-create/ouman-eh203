@@ -134,3 +134,34 @@ class GuiTests(unittest.TestCase):
             window.deleteLater()
             from PySide6.QtCore import QCoreApplication, QEvent
             QCoreApplication.sendPostedEvents(None,QEvent.Type.DeferredDelete)
+
+
+    def test_offline_comparison_across_firmware_and_device(self):
+        from pathlib import Path
+        from ouman_eh203.backup import acquire, load
+        from ouman_eh203.simulator import SimulatedSerial
+        from ouman_eh203.gui import Window
+        app = QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as directory:
+            window = Window(QSettings(directory + "/test.ini", QSettings.Format.IniFormat))
+            try:
+                fixture = Path(__file__).parent / 'fixtures/eh203_215/factory_reset_pass1.json'
+                sim = SimulatedSerial.from_snapshot(load(fixture))
+                identity = bytearray(sim.blocks[1])
+                identity[0] ^= 1
+                identity[8] = 216
+                sim.blocks[1] = bytes(identity)
+                source = Path(directory)/'different-firmware.json'
+                acquire(sim,source,0)
+                window.mode.setCurrentIndex(1)
+                self.assertTrue(window.open_configuration_path(fixture))
+                self.assertTrue(window.offline.compare_path(source))
+                self.assertEqual(window.offline.report['known_field_changes'],{})
+                self.assertIn('2.15 → 2.16',window.offline.comparison_status.text())
+                self.assertIn('Different controller',window.offline.comparison_status.text())
+                self.assertTrue(window.open_configuration_path(source))
+                self.assertTrue(window.offline.compare_path(fixture))
+                self.assertIn('2.16 → 2.15',window.offline.comparison_status.text())
+            finally:
+                window.close()
+                window.deleteLater()
