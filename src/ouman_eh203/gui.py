@@ -198,7 +198,7 @@ class Window(QMainWindow):
             inspection_layout.addWidget(self.offline, 1)
             box.addWidget(self.inspection_group, 1)
             self.tabs.addTab(page, "")
-        self.curves = CurvePage(self.monitor.open_help)
+        self.curves = CurvePage(self.monitor.open_help, self.open_curve_settings)
         self.tabs.addTab(self.curves, '')
         self.language.currentTextChanged.connect(self.translate)
         self.mode.currentIndexChanged.connect(self.reset_status)
@@ -309,6 +309,19 @@ class Window(QMainWindow):
         dialog.deleteLater()
         self.reset_status()
 
+    def open_curve_settings(self):
+        if not self.curves.settings_button.isEnabled() or self.session is not None or self.worker is not None or self.backup_worker is not None:
+            return
+        from .curve_settings_gui import CurveSettingsDialog
+        mode=self.mode.currentIndex()
+        if mode not in (1,2) or (mode==1 and not self.port.text().strip()) or (mode==2 and self.snapshot is None):
+            return
+        dialog=CurveSettingsDialog(self.port.text().strip(),self.language.currentText(),self,
+                                   sim=self.snapshot_sim if mode==2 else None)
+        dialog.exec()
+        dialog.deleteLater()
+        self.reset_status()
+
     def open_bench_editor(self):
         if (self.mode.currentIndex() != 1 or self.session is not None or
                 self.worker is not None or self.backup_worker is not None or
@@ -386,6 +399,7 @@ class Window(QMainWindow):
         self.bench_edit_button.setVisible(physical)
         self.bench_edit_button.setEnabled(physical and idle and ready)
         self.offline.restore_button.setEnabled((physical or selected) and idle and ready)
+        self.curves.settings_button.setEnabled((physical or selected) and idle and ready)
         simulator_source = (self.offline.snapshot is not None and self.offline.simulation is None
                             and firmware_version(self.offline.snapshot) == '2.15')
         self.use_backup_button.setVisible(not selected and simulator_source)
@@ -400,10 +414,11 @@ class Window(QMainWindow):
         self.connect_button.setEnabled(idle and ready)
         self.live_button.setEnabled(self.session is not None or (idle and ready))
         self.configuration_hint()
-        self.write_hint.setText(('Vain eristetty testilaite. Kirjoittaminen vaatii vahvistuksen.' if fi else 'Isolated bench only. Writing requires confirmation.') if physical else ('Muutokset kohdistuvat vain simulaattoriin.' if fi else 'Changes affect the simulator only.'))
+        self.write_hint.setText(('Kokeelliset kirjoitukset: vain eristetty kohdelaite. Kirjoittaminen vaatii vahvistuksen.' if fi else 'Experimental writes: isolated target controller only. Confirmation required.') if physical else ('Muutokset kohdistuvat vain simulaattoriin.' if fi else 'Changes affect the simulator only.'))
         for widget in (self.connect_button, self.backup_button, self.offline.open_button, self.offline.compare_button):
             self.accent(widget, 'read')
         self.accent(self.bench_edit_button, 'write')
+        self.accent(self.curves.settings_button, 'write' if physical else None)
         self.accent(self.offline.restore_button, 'write' if physical else None)
 
     def start_backup(self):
