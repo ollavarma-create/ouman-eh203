@@ -177,10 +177,11 @@ class RestoreDialog(QDialog):
             'readback': self.tr2('Luetaan asetukset takaisin','Reading settings back'),
             'stabilize': self.tr2('Odotetaan säätökäyrän vakautumista','Waiting for curve stabilization'),
             'verified': self.tr2('Kirjoitus varmennettu','Write verified'),
+            'not_applied': self.tr2('Asetus ei muuttunut; jatketaan riippumattomiin asetuksiin','Setting unchanged; continuing with independent settings'),
             'final_check': self.tr2('Tarkistetaan lopputila','Checking final state'),
             'complete': self.tr2('Lopputila varmennettu','Final state verified'),
         }
-        count = step if phase in ('verified','final_check','complete') else max(0,step-1)
+        count = step if phase in ('verified','not_applied','final_check','complete') else max(0,step-1)
         self.restore_bar.setRange(0,total or 1)
         self.restore_bar.setValue(count if total else int(phase == 'complete'))
         detail = f" ({step}/{total}, ID {pid})" if pid else ""
@@ -294,6 +295,8 @@ class RestoreDialog(QDialog):
         self.status.setText(status+'\n'+self.tr2('Journal: ','Journal: ')+detail)
         self.technical_text = self.tr2('Poikkeavat raakalohkot (myös tuntemattomat tavut): ',
              'Different raw blocks (including unknown bytes): ')+str(report['raw_differences'])
+        self.technical_text += '\n'+self.tr2('Kirjoitettu mutta muuttumaton ID: ',
+             'Acknowledged but unchanged IDs: ')+str(report.get('not_applied_ids',[]))
         self.technical_text += '\n'+self.tr2('Palautusmoottorin ulkopuoliset ID:t: ',
              'IDs outside restore engine: ')+str(report['excluded_ids'])
         self.technical_text += '\n'+self.tr2('Tarkista säätimen LCD-valikot ennen käyttöönottoa.',
