@@ -10,8 +10,13 @@ controller selection is not persisted across application restarts.
   planner. This is not certification of an installation or connected loads.
   Physical restore is preview-only until a production restore policy is
   independently established.
-- **Serial port – Test controller:** existing bench and experimental write
-  paths remain available, including the partial-layout scalar candidates.
+- **Serial port – Test controller:** the registry-driven experimental scalar editor exposes
+  the 69 mapped non-curve fields whose individual ID and payload length
+  match. It accepts representable values at the mapped resolution; known
+  manual ranges and dependencies are shown as warnings. Supply minimum
+  must not exceed maximum. It uses full discovery and requires
+  BENCH EXPERIMENTAL for all such scalar writes. Unknown field semantics
+  still require LCD comparison. Existing curve/restore paths remain separate.
   The user must verify isolation and disconnected loads and explicitly
   confirm each physical write. Routine bench writes require BENCH instead
   of APPLY; unverified firmware drafts require BENCH EXPERIMENTAL.
@@ -33,5 +38,6 @@ A successful isolated experiment is evidence for review, not automatic
 production approval. Future production profiles should encode the
 approved capabilities and relevant restrictions per firmware/layout.
 
-This change separates policies; it does not yet generalize the experimental
-parameter writer, add three-point writes or enable legacy restore.
+The experimental scalar editor is generalized. Three-point writes and
+legacy restore remain separate follow-ups. No new physical acceptance
+is implied by the expanded editor.
