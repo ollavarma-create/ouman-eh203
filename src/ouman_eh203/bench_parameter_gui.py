@@ -13,6 +13,7 @@ from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_
 from .metadata import PARAMETERS
 from .transport import open_serial
 from .write_confirmation import confirm_write
+from .incident_gui import show_incident
 
 
 class BenchWorker(QThread):
@@ -362,6 +363,8 @@ class BenchParameterDialog(QDialog):
                    snapshot, approved, self.directory/(token+'-journal.json'), confirmation), self.write_done)
 
     def write_done(self, result, detail):
+        worker = self.worker
+        incident = result is None
         self.set_snapshot(result)
         message = self.t('Takaisinluku varmennettu. Pysyvyys vaatii uudelleenkäynnistyksen. ',
                          'Readback verified. Persistence requires restart verification. ') if result else self.t(
@@ -385,6 +388,7 @@ class BenchParameterDialog(QDialog):
             try:
                 journal=load(self.worker.journal)
                 if journal.get('status')=='not_applied':
+                    incident = True
                     message=self.t('Muutos ei onnistunut. Todellinen tila luettu; tee muutos käsin, jos tarpeen.',
                                    'Change was not applied. Actual state read; make the change manually if needed.')
                     for change in journal['changes']:
@@ -395,6 +399,11 @@ class BenchParameterDialog(QDialog):
                 message=self.t('Nykytila luettu; tarkista kirjoituksen tulos journalista. ',
                                'Current state read; inspect the journal for the write outcome. ')
         self.status.setText(message + detail)
+        if incident:
+            show_incident(self, 'parameter_write', message + detail,
+                          snapshot=getattr(worker, 'snapshot', None),
+                          journal_path=getattr(worker, 'journal', None),
+                          safety_path=getattr(worker, 'path', None), fi=self.lang=='fi')
 
     def finished_worker(self):
         self.worker.deleteLater()

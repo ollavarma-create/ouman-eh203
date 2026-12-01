@@ -4,6 +4,7 @@ from .backup import load, acquire, verify_file
 from .restore import (adaptive_plan as plan, execute_adaptive_simulated as execute_simulated,
     execute_adaptive_bench as execute_bench, block_identity, verify_restore_capture)
 from .transport import open_serial
+from .incident_gui import show_incident
 from PySide6.QtCore import QThread, Signal, QStandardPaths
 from pathlib import Path
 from uuid import uuid4
@@ -242,6 +243,7 @@ class RestoreDialog(QDialog):
         self.start_worker(worker,self.restore_done)
 
     def restore_done(self, result, detail):
+        worker = self.worker
         self.restore_bar.setVisible(False)
         self.status.setText((self.tr2("Palautus varmennettu takaisinluvulla: ","Restore verified by readback: ") if result else self.tr2("Palautus keskeytyi; tarkista nykytila: ","Restore interrupted; inspect current state: "))+detail)
         if result and self.sim is None:
@@ -250,6 +252,10 @@ class RestoreDialog(QDialog):
             self.show_result(result,detail)
         else:
             self.clear_preview()
+        if result is None or (isinstance(result,dict) and result.get('not_applied_ids')):
+            show_incident(self, 'restore', self.status.text(), snapshot=self.target,
+                          source=self.source, journal_path=getattr(worker, 'path', None),
+                          simulated=self.sim is not None, fi=self.lang=='fi')
 
     def manual_hint(self,key):
         meta = PARAMETERS[key]
