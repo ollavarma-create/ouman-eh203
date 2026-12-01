@@ -93,7 +93,7 @@ class ExpandedEditorTests(unittest.TestCase):
         app=QApplication.instance() or QApplication([])
         with patch('ouman_eh203.bench_parameter_gui.QStandardPaths.writableLocation',
                    return_value=str(self.directory)):
-            dialog=BenchParameterDialog('/dev/test','fi')
+            dialog=BenchParameterDialog('/dev/test','fi', mode='bench')
         try:
             dialog.set_snapshot(self.snapshot)
             self.assertEqual(dialog.table.rowCount(),87)

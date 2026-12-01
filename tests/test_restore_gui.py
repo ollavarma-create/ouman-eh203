@@ -16,7 +16,7 @@ class RestoreGuiTests(unittest.TestCase):
         self.app = QApplication.instance() or QApplication([])
         self.directory = tempfile.TemporaryDirectory()
         with patch("ouman_eh203.restore_gui.QStandardPaths.writableLocation", return_value=self.directory.name):
-            self.dialog = RestoreDialog(None, "en")
+            self.dialog = RestoreDialog(None, "en", mode='bench')
 
     def tearDown(self):
         self.dialog.close()

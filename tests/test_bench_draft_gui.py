@@ -16,7 +16,7 @@ class BenchDraftGuiTests(unittest.TestCase):
         from ouman_eh203.backup import load
         from ouman_eh203.bench_parameter_gui import BenchParameterDialog
         app = QApplication.instance() or QApplication([])
-        dialog = BenchParameterDialog('/dev/test', 'en')
+        dialog = BenchParameterDialog('/dev/test', 'en', mode='bench')
         try:
             snapshot = load(Path(__file__).parent/'fixtures/eh203_215/factory_reset_pass1.json')
             dialog.set_snapshot(snapshot)
@@ -46,7 +46,7 @@ class BenchDraftGuiTests(unittest.TestCase):
         from ouman_eh203.bench_parameter import EDITOR_KEYS, FIELD_MAP
         from ouman_eh203.bench_parameter_gui import BenchParameterDialog
         app = QApplication.instance() or QApplication([])
-        dialog = BenchParameterDialog('/dev/test', 'fi')
+        dialog = BenchParameterDialog('/dev/test', 'fi', mode='bench')
         try:
             snapshot = load(Path(__file__).parent/'fixtures/eh203_215/factory_reset_pass1.json')
             dialog.set_snapshot(snapshot)
