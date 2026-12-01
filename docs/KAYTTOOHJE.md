@@ -2,7 +2,7 @@
 
 [English](USER_GUIDE.md) · [Projektin README](../README.md) · [Alpha-testaus](ALPHA_TESTING.md)
 
-Versio 0.1.0a2 on riippumattoman Ouman EH-203 -lämmönsäätimen hallintasovelluksen toinen alpha. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
+Tämä ohje kuvaa vielä julkaisematonta alfa 3 -kehitysversiota PR51:n jälkeen. Julkaistussa versiossa 0.1.0a2 on aiemmat rajoitukset. Ouman EH-203 Manager on riippumaton lämmönsäätimen hallintasovellus. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
 
 ## 1. Asennus ja liittäminen
 
@@ -20,7 +20,8 @@ Valitse kieleksi fi tai en. Sovellus ei avaa yhteyttä automaattisesti käynnist
 
 | Toimintatila | Käyttötarkoitus |
 | --- | --- |
-| Sarjaportti | Oletus; yhteys fyysiseen säätimeen käyttäjän käynnistämällä toiminnolla |
+| Sarjaportti – Tuotantolaite | Oletus; tuettu firmware ja tunnistetut kirjoitustoiminnot |
+| Sarjaportti – Testilaite | Eristetty säädin, kuormat irrotettu; kokeelliset kirjoitukset |
 | Oletussimulaattori | Esittely ja käytönvalvonta ilman laitetta; ei kirjoituskohde |
 | Simulaattori varmuuskopiosta | Tuetun modernin lohkorakenteen varmuuskopion tai simulaation paikallinen muokkaaminen |
 
@@ -44,9 +45,9 @@ Säilytä alkuperäinen JSON erikseen ja dokumentoi asennuskohtaiset kytkennät,
 
 ## 5. Laitteen asetusten muokkaaminen
 
-Pysäytä valvonta ja valitse Sarjaportti → Asetusten hallinta → Laitteen asetukset → Lue laitteen asetukset. Firmware 2.15 käyttää 72 ID:n profiilia; varmentamattoman kirjoitusfirmwaren kohdalla tehdään täysi kartoitus. Kun muokattavien suodatin poistetaan, näkyvissä on 87 tunnettua parametria. Suodatettuna näkyy 34 muokkauskandidaattia. Tämä ei takaa kaikkien arvojen tai siirtymien kirjoitettavuutta.
+Pysäytä valvonta ja valitse sopiva sarjaportin käyttötila → Asetusten hallinta → Laitteen asetukset → Lue laitteen asetukset. Ensimmäinen luku kartoittaa kaikki 256 ID:tä; seuraavat lukukerrat käyttävät havaittuja ID:itä (2.15:llä 72). Täysi kartoitus voidaan uusia. Tuetussa modernissa rakenteessa on 69 muokattavaa muuta kuin käyräparametria; käyräarvot muokataan omassa editorissa. Muissa rakenteissa vastaavat kentät ovat kokeellisia testilaitetilassa.
 
-Hae parametria ja muokkaa paikallista luonnosta kynäpainikkeella. Käsin muutettavan parametrin infopainike näyttää saatavilla olevan LCD-valikkopolun ja ohjeen. Tarkista nykyinen ja ehdotettu arvo sekä validointitulos. Rajattu siirtymä tarkoittaa tiettyä sallittua muutossuuntaa, ei vapaata arvoaluetta.
+Hae parametria ja muokkaa paikallista luonnosta kynäpainikkeella. Tarkista nykyinen ja ehdotettu arvo, LCD-ohje ja validointitulos. Tuotantotila tarkistaa tunnetut ohjekirjan rajat ja tunnistetut riippuvuudet; testitila varoittaa niistä ja tarkistaa esitysmuodon sekä rakenteelliset ehdot. Muokkausmahdollisuus ei todista fyysistä toimivuutta.
 
 Valitse Esikatsele ja kirjoita. Tavallisen vahvistusdialogin oletus on Peruuta. Sovellus ottaa turvakaappauksen, tarkistaa laiteidentiteetin ja lähtötilan, kirjoittaa muuttuvat lohkot ja varmentaa takaisinluvun. Journalointi tallennetaan paikallisesti. Älä irrota kaapelia tai katkaise virtaa toiminnon aikana.
 
@@ -56,26 +57,27 @@ Pysäytä valvonta, valitse Sarjaportti tai ladattu varmuuskopiosimulaattori ja 
 
 Valitse L1:n tai L2:n alta Muokkaa käyrää. Siirrä pisteitä hiirellä tai syötä kokonaisasteet numeerisesti. Vihreä on alkuperäinen käyrä, oranssi luonnos. Hyväksy luonnos ei vielä kirjoita mitään. Esikatsele ja kirjoita vahvistaa muutoksen; Hylkää luonnos peruuttaa paikalliset muutokset.
 
-Kirjoittaminen tukee olemassa olevaa viisipistetilaa molemmilla piireillä, yhtä piiriä transaktiota kohti, kiinteitä ulkolämpötilan päätepisteitä −20/+20 °C, kasvavia X-koordinaatteja sekä laskevia tai vaakasuoria menoveden arvoja testatulla 15–70 °C alueella. Tämä on protokollatestien raja, ei jokaisen asennuksen turvallinen lämpötila-alue. Kolmipistekäyriä voi tarkastella, mutta niiden kirjoittaminen ja käyrätyypin muuttaminen eivät kuulu tähän editoriin. Käyrien peiliarvot tarkistetaan takaisinluvussa.
+Käyrätyyppi tunnistetaan automaattisesti. Firmware 2.15:n modernia kolmi- ja viisipistekäyrää voi muokata yksi piiri kerrallaan. Kolmipistekäyrän X-koordinaatit ovat −20/0/+20 °C, viisipistekäyrän kolme välipistettä ovat siirrettävissä. Tuotantotilassa käyrä on laskeva tai vaakasuora ja menoveden pisteet 15–70 °C; testitilassa 5–120 °C ja nousevasta osuudesta varoitetaan. Nämä eivät ole asennuksen turvallisuusrajoja. Vaihda käyrätyyppi LCD-valikosta. Kolmipistekäyrän automaattinen muototarkistus voi pyytää korjausta onnistuneen sarjaportin takaisinluvun jälkeenkin. Tarkista LCD ja käyrän peiliarvot.
 
 ## Kirjoittaminen ja turvallisuus
 
 | Toimenpide | Alpha-version menettely |
 | --- | --- |
-| 2.15:n viisipistekäyrät, L1-huoneasetus, käyttöveden asetus ja L1/L2-rinnakkaissiirto | Painikevahvistus sekä asennusrajojen ja toiminnan tarkistus |
-| Muut sallitut parametrit, kuten PID, hälytys-, rele- ja pumppuasetukset, sekä niitä sisältävät yhdistelmämuutokset | Eristetty kohdelaite, kuormat irrotettu; BENCH |
-| Varmentamaton firmware | Täysi vastaava lukuprofiili, yksi parametri/koordinaatti kerrallaan, eristetty laite; BENCH EXPERIMENTAL |
-| Adaptiivinen palautus | Eristetty, modernin lohkorakenteen kohdelaite, kuormat irrotettu; BENCH; testaamattoman firmwaren erillinen hyväksyntä |
+| Tuotantolaite 2.15, tunnistetut asetukset ja modernit käyrät | APPLY; tarkista asennusrajat ja toiminta |
+| Testilaite, vastaavat asetuslohkojen kentät | Eristetty säädin, kuormat irrotettu; BENCH EXPERIMENTAL |
+| Testilaite, käyrät | BENCH testatulla firmwarella, BENCH EXPERIMENTAL varmentamattomalla firmwarella/rakenteella |
+| Tuotantopalautus 2.15:een modernista 2.15/2.16-varmuuskopiosta | APPLY; eristä kohdelaite ja irrota kuormat |
+| Testilaitteen palautus, vastaava moderni rakenne | BENCH; tarvittaessa erillinen firmware- ja laitehyväksyntä |
 
 Tavallinen vahvistus on rajattu alpha-version käyttöpolitiikka, joka perustuu eristetyllä laitteella tehtyihin kirjoituskokeisiin. Se **ei ole hyväksyntä kuormitetun järjestelmän turvallisuudelle**. Huomioi asennuksen ja valmistajan rajat, esimerkiksi lattialämmityksen lämpötilarajat ja käyttöveden palovammariski. Tee alpha-kirjoituskokeet eristetyllä varalaitteella, älä ohita turvatoimintoja. Epävarmassa tilanteessa käytä vain lukutoimintoja ja säätimen omaa käyttöliittymää.
 
-Firmware on tunnistetieto, ei sallittujen versioiden lista. Testaamattomasta versiosta näytetään varoitus toiminnan mahdollisesta epävakaudesta. Kokeellinen muokkaus edellyttää täydessä kartoituksessa samoja hyväksyttyjä ID:itä ja lohkopituuksia. Tämä ei todista parametrien merkitysten yhtäläisyyttä. Rakennepoikkeama estää kirjoittamisen. Versiossa 1.43 havaittu vanha rakenne tukee alustavaa asetusten ja kolmipistekäyrien lukemista.
+Firmwaretunniste, lohkorakenteen tunnistus ja kirjoituspolitiikka ovat eri asioita. Testaamattomasta versiosta varoitetaan. Vastaavan yksittäisen lohkon kentät voivat olla muokattavissa kokeellisesti testilaitetilassa, vaikka muita lohkoja puuttuu. Vanhan rakenteen käyrät ovat alustavia. Tuotantokirjoitus on rajattu tuettuun firmwareen ja rakenteeseen. Katso [firmwareyhteensopivuus](COMPATIBILITY.md).
 
 ## 7. Asetusten palauttaminen
 
 Käytä eristettyä varalaitetta, jonka kuormat on irrotettu. Valmistele anturi- ja asennuskohtainen konfiguraatio säätimen omista valikoista valmistajan ohjeiden mukaisesti. Avaa Asetusten hallinta → Palautussuunnitelma. Valitse lähde-JSON, lue kohdelaitteen nykyiset asetukset ja tarkista suunnitelma. Erillinen turvavarmuuskopio tallennetaan. Vahvista laite- ja firmware-erot vain, jos kohde on varmasti oikea.
 
-Lähteen ja kohteen on vastattava samaa täydellistä modernia lohkorakennetta; 2.15:n ulkopuolella tarvitaan erillinen kokeellisen käytön hyväksyntä. Adaptiivinen palautus palauttaa riippumattomia tuettuja asetuksia, vaikka kaikkia ei voitaisi kirjoittaa. Tarkista lopputulos ja tekniset tiedot. Osittain onnistunut voi tarkoittaa myös sitä, että kaikki 87 tunnettua asetusta vastaavat tavoitetta, mutta esimerkiksi mittausreititys pitää tarkistaa käsin. Älä kopioi tuntemattomia tavuja, identiteettiä tai mittausreititystä sokkona. GSM/SMS-palautus on puutteellinen. Tarkista LCD, anturit, piirien toimintatilat, aikaohjelmat ja käsin tehtävät muutokset ennen käyttöönottoa.
+Lähteen ja kohteen on vastattava modernia lohkorakennetta; täysi tai dynaamisen lukuprofiilin varmuuskopio kelpaa. Tehdasasetuksia suositellaan korvaavalle säätimelle, mutta ne eivät ole edellytys. Kohteen todellinen tila luetaan aina. Tuotantotilassa 2.15/2.16-varmuuskopion voi palauttaa 2.15-kohteeseen; muut modernit kohteet vaativat testilaitetilan ja kokeellisen hyväksynnän. Palautetaan riippumattomat tuetut lohkot ja raportoidaan jäljelle jäävät erot. Osittain onnistunut voi tarkoittaa 87/87 tunnistetun asetuksen vastaavuutta, kun mittausreititys jää käsin tarkistettavaksi. Tarkista LCD, anturit, kytkennät, piirien toimintatilat, aikaohjelmat ja GSM/SMS ennen käyttöönottoa. Tuntemattomia tavuja tai identiteettiä ei kopioida sokkona.
 
 Takaisinluku kertoo havaitun tilan, ei muutoksen pysyvyyttä eikä fyysisen järjestelmän toimivuutta. Tarkista pysyvyys eristetyllä laitteella hallitun uudelleenkäynnistyksen jälkeen ottamalla uusi varmuuskopio ja vertaamalla sitä lähteeseen. Älä keskeytä kirjoitusta.
 
@@ -87,6 +89,6 @@ Takaisinluku kertoo havaitun tilan, ei muutoksen pysyvyyttä eikä fyysisen jär
 - Lämmitysjärjestelmän toiminta poikkeaa odotetusta: varmista turvallinen toiminta ja tarvittaessa huollon apu. Älä luota PC-sovellukseen turvajärjestelmänä.
 - Käsikirja puuttuu: avaa hammasratas eli dokumentaatioasetukset, tuo oma PDF tai lataa määritellystä valmistajan osoitteesta. Sivunumerot voivat vaihdella painoksen mukaan. Valmistajan PDF:iä ei jaella sovelluksen mukana.
 
-Sovellus näyttää turvakaappausten ja journalien paikalliset polut. Säilytä ne yksityisinä, koska niissä voi olla sarjanumeroita, asennustietoja ja mahdollisesti GSM-tietoja. Käytä virheraportissa [alpha-testauksen ohjetta](ALPHA_TESTING.md).
+Sovellus näyttää turvakaappausten ja journalien paikalliset polut. Säilytä ne yksityisinä, koska niissä voi olla sarjanumeroita, asennustietoja ja mahdollisesti GSM-tietoja. Raportoi myös onnistuneet testit [yhteensopivuusraporttipohjalla](https://github.com/ollavarma-create/ouman-eh203/issues/new?template=firmware-compatibility.md). Katso [alpha-testauksen ohje](ALPHA_TESTING.md).
 
 [README](../README.md) · [Laitteisto](HARDWARE.md) · [Adaptiivinen palautus](ADAPTIVE_RESTORE.md)

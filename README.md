@@ -6,21 +6,23 @@
 
 The project aims to extend the useful life of existing heating controllers. It uses their native RS-232 interface rather than replacing the controller or requiring a cloud service.
 
-## Status: desktop alpha 0.1.0a2
+## Status: released alpha 0.1.0a2; alpha 3 in development
 
 The first public desktop alpha (v0.1.0a1) was published on 30 November 2026. **[Download the available alpha releases](https://github.com/ollavarma-create/ouman-eh203/releases)**. Version 0.1.0a2 introduces structure-based protocol discovery and provisional legacy read support. Windows field testing on firmware 1.43 produced two complete serial captures; the updated legacy interpretation still requires LCD comparison and a new physical Windows test. Linux x86-64 AppImage and Windows x64 portable packages are built and smoke-tested in CI. See [desktop packaging and testing](docs/PACKAGING.md) for the test scope, and [third-party license review](docs/BINARY_LICENSE_AUDIT.md) for remaining distribution-related review items.
 
 Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests before packaging on 30 November 2026; later CI added packaging and TLS regressions. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
-## What you can do
+The features below describe the **unreleased alpha 3 development branch after PR #51**, not the downloadable alpha 2. See [firmware compatibility and evidence](docs/COMPATIBILITY.md). The operator reported 284 passing tests on 1 December 2026 and 87/87 mapped settings matching after the staged 2.16→2.15 restore; measurement routing remained manual and final-operation persistence was not verified.
+
+## What you can do (alpha 3 development)
 
 | Feature | Scope |
 | --- | --- |
 | Monitoring | Live measurements, heating curves and available decoded status; not a replacement for controller alarms or safety systems |
 | Backup | Capture all 256 native IDs, validate frames and preserve raw responses |
 | Offline inspection | Inspect verified raw data from any firmware; mapped settings and comparison based on recognized layouts |
-| Settings editor | 34 software-edit candidates, including six exact transitions; other mapped settings are inspectable with available manual/LCD guidance |
-| Heating curves | View L1/L2; edit existing five-point curves numerically or graphically, one circuit per transaction |
+| Settings editor | 69 mapped non-curve fields on supported 2.15; matching fields in isolated test mode; observed-ID rereads |
+| Heating curves | View L1/L2; edit active modern three- and five-point curves numerically or graphically, one circuit per transaction |
 | Adaptive restore | Preview and restore supported settings; report remaining discrepancies for manual action |
 | Simulation | Built-in read-only demonstration and editable simulator based on a structurally compatible modern-layout backup |
 | Documentation | Finnish/English interface, contextual manufacturer manual references, PDF import/download |
@@ -35,7 +37,7 @@ Download the appropriate AppImage or portable ZIP from [Releases](https://github
 See the [packaging notes](docs/PACKAGING.md) for checksum verification and platform-specific details. No physical controller is required for the initial simulator test.
 
 1. Try **Default simulator** → **Start monitoring** without connecting any hardware.
-2. For a real controller, select **Serial port** (startup default), connect a suitable true RS-232 adapter, select its port, and choose **Probe connection**.
+2. For a real controller, select **Serial port – Production controller** (startup default), connect a suitable true RS-232 adapter, select its port, and choose **Probe connection**.
 3. Choose **Start monitoring** to inspect live data. Stop monitoring before opening settings tools.
 4. Open **Configuration** → **Take backup** and save the complete JSON privately before considering any change.
 5. Read the [user guide](docs/USER_GUIDE.md), especially the write restrictions and recovery section. Finnish instructions: [Käyttöohje](docs/KAYTTOOHJE.md).
@@ -68,8 +70,10 @@ Developer tests: `python -m unittest discover -s tests -v`. The core CLI is avai
 ## Important limitations and safety
 
 - An intact backup and matching decoded values do not prove complete configuration recovery. Installation-dependent wiring, sensor discovery, GSM/SMS settings and unknown fields may need manual work. Never blindly replay raw data.
-- Normal confirmation is limited to five-point curve edits and a narrow set of bench-tested 2.15 scalar settings. Other edits require isolation and explicit BENCH confirmation. Unverified firmware requires full matching layout discovery, one parameter per experiment, and BENCH EXPERIMENTAL. A matching layout is not proof of equivalent firmware semantics.
-- Restoration requires matching complete modern layouts and an isolated target; untested firmware requires explicit experimental confirmation. Firmware is informational for read operations; untested versions display a warning. See [legacy read support](docs/LEGACY_READ_SUPPORT.md). Three-point curve writes, curve-type switching in the editor and unrestricted relay/routing writes are not supported.
+- Production controller mode permits mapped scalar and active modern curve editing on firmware 2.15. Isolated Test controller mode permits experimental edits of matching fields, including provisional legacy three-point coordinates. Matching layout is not proof of equivalent semantics.
+- Modern restore supports 2.15 targets from 2.15/2.16 sources in production mode with explicit approval. Other modern target firmware requires isolated test mode; legacy restore is unsupported. Curve type is changed on the LCD for editing; the restore engine retains its verified 3→5 transition.
+
+
 - Writing can affect heating, hot water, circulation and alarms. Check installation limits, the controller LCD and actual operation. Connected-load functional acceptance has not been demonstrated. Use an isolated spare for alpha write experiments.
 - All changes use a preview, target checks, local safety capture, journal and readback. An unexpected or uncertain result stops the operation; no automatic retry or rollback is promised.
 
@@ -77,7 +81,7 @@ See the [current safety policy](docs/USER_GUIDE.md#writing-and-safety) before us
 
 ## Alpha testing and feedback
 
-Read [alpha test checklist](docs/ALPHA_TESTING.md). Simulator-only, read-only hardware and isolated-controller reports are equally useful. Please report OS, application version, firmware (if applicable), adapter model/chipset, expected vs actual behavior and reproducible steps. Never publish raw backups, journals, serial numbers, service credentials or installation identifiers.
+Read [alpha test checklist](docs/ALPHA_TESTING.md) and [firmware compatibility](docs/COMPATIBILITY.md). Please [report successful as well as unsuccessful tests](https://github.com/ollavarma-create/ouman-eh203/issues/new?template=firmware-compatibility.md). Simulator-only, read-only hardware and isolated-controller reports are equally useful. Please report OS, application version, firmware (if applicable), adapter model/chipset, expected vs actual behavior and reproducible steps. Never publish raw backups, journals, serial numbers, service credentials or installation identifiers.
 
 ## Technical documentation
 

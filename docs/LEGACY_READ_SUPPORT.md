@@ -9,10 +9,7 @@ heating curve.
 
 ## Compatibility policy
 
-Firmware is informational. A version other than the bench-tested baseline
-2.15 produces a warning: this version has not been fully tested; operation
-may be unstable. There is no firmware allowlist for normal application
-operations.
+Firmware identification is separate from structural recognition and write policy. Versions other than the tested baseline 2.15 display a warning. Production writes require the supported firmware/layout; other versions may be investigated in isolated test mode. See [compatibility evidence](COMPATIBILITY.md).
 
 - Every complete, structurally valid raw capture can be saved and inspected.
 - Any version with the observed legacy structure exposes provisional settings
@@ -20,9 +17,8 @@ operations.
 - Any version with the modern structure exposes the existing mapped fields,
   with provisional interpretation outside the tested baseline.
 - Unknown structures remain available for raw inspection and comparison.
-  The two independent experimental scalar candidates below can also be
-  shown provisionally when their individual block lengths and value ranges
-  match, irrespective of the rest of the layout.
+  Mapped scalar candidates can also be shown provisionally when their
+  individual block lengths match, irrespective of the rest of the layout.
 - Candidate three-point curves: IDs 12 and 14, first three bytes, at outdoor
   temperatures -20, 0 and +20 °C. These are provisional until LCD comparison
   confirms the layout. Live monitoring falls back after a valid rejection

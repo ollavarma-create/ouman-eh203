@@ -1,6 +1,6 @@
-# Alpha testing / Alpha-testaus — 0.1.0a1
+# Alpha testing / Alpha-testaus
 
-The purpose of the first public alpha is to collect evidence on different computers,
+The purpose of the public alpha releases is to collect evidence on different computers,
 operating systems, adapters and EH-203 firmware versions. A simulator-only report is
 valuable; physical writes are not required. The controller's own controls and safety
 systems remain authoritative. Do not test experimental writes on a running heating installation.
@@ -75,17 +75,16 @@ Only for experienced testers, on an isolated spare with loads disconnected. Read
 - [ ] Save a complete backup and record installation-specific settings independently.
 - [ ] Preview a small permitted 2.15 setting change; cancel once and verify no write occurred.
 - [ ] Confirm an allowed change, check actual readback and LCD, then check persistence after controlled restart.
-- [ ] With both circuits in five-point mode, change one L1 or L2 curve coordinate; verify the other curve is unchanged.
+- [ ] On alpha 3 development builds, test the active modern three- or five-point curve; verify the other circuit is unchanged and compare LCD.
 - [ ] Try an invalid draft without sending a write; verify it is blocked.
 - [ ] Restore only on an isolated 2.15 target with a documented recovery plan; inspect remaining manual items.
 - [ ] On failure or an uncertain result, stop and inspect actual state. Do not retry automatically.
 
-Unverified firmware write experiments require the separate full-layout gate and explicit
-BENCH EXPERIMENTAL confirmation. They are not required for a useful alpha report.
+Unverified firmware experiments in alpha 3 require initial discovery, matching individual field structure, isolation and explicit confirmation (BENCH EXPERIMENTAL for scalar writes). Restore still requires the modern layout. They are not required for a useful alpha report.
 
 ## Report template / Testiraportti
 
-Copy the following to a [GitHub issue](https://github.com/ollavarma-create/ouman-eh203/issues).
+Successful reports are welcome too. Use the [firmware compatibility issue template](https://github.com/ollavarma-create/ouman-eh203/issues/new?template=firmware-compatibility.md) or copy the following to a GitHub issue. Myös onnistuneet testit ovat arvokkaita. See [recorded compatibility evidence](COMPATIBILITY.md).
 
 ```text
 App version / build:

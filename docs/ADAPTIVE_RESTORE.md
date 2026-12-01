@@ -1,4 +1,12 @@
-# Adaptive restoration (experimental)
+# Adaptive restoration (alpha)
+
+The initial implementation notes below describe the historical baseline. The
+current desktop policy after PR #51 uses shared scalar planning and production
+bounds, accepts full/observed modern captures and supports 2.15 target restores
+from 2.15/2.16 sources with explicit approval. Other modern targets remain
+experimental in isolated test mode. See [connection modes](CONNECTION_MODES.md)
+and [compatibility evidence](COMPATIBILITY.md). Factory reset is recommended
+for replacements but is not mandatory. The historical strict CLI is unchanged.
 
 The desktop restore dialog uses the adaptive planner. The existing strict
 CLI planner remains available for regression and research.
@@ -67,3 +75,15 @@ captures across controller identities and versions, comparing shared mapped
 raw field values rather than confidence metadata. The CLI --same-device
 option and strict compare API preserve the prior bench evidence guard.
 The new comparison regression tests are pending local execution.
+
+## Physical acceptance, 2026-12-01 (PR #50–51)
+
+The operator reported 279 and 284 passing automated tests respectively.
+A physical 2.16 source was restored to a different isolated 2.15 controller.
+PR #50 restored 79/87 mapped fields and changed the curve type to five points.
+PR #51 restored the remaining eight mapped values in three verified writes,
+IDs 12, 44 and 14, with Production controller selected, without resetting again.
+The final report shows 87/87 mapped values matching, ID17 alone different in
+the monitored configuration blocks, and status partial. Final-operation restart
+persistence and connected-load operation remain unverified. No private captures
+are included.
