@@ -133,6 +133,25 @@ class ConnectionPolicyTests(unittest.TestCase):
                 self.assertTrue(dialog.apply_button.isEnabled())
                 self.assertEqual([p for p,_,_ in dialog.approved.steps],[44])
                 self.assertEqual(dict(dialog.approved.after)[44][8],22)
+                # A test double accepts the requested frame; this checks the
+                # desktop workflow, not physical firmware compatibility.
+                def accept(pid,data):
+                    sim.blocks[pid]=data
+                    return True
+                with patch.object(dialog,'start',side_effect=run_worker), \
+                     patch('ouman_eh203.write_confirmation.QInputDialog.getText',
+                           return_value=('BENCH EXPERIMENTAL',True)), \
+                     patch('ouman_eh203.bench_parameter.open_serial',
+                           side_effect=lambda *a,**k: nullcontext(sim)), \
+                     patch('ouman_eh203.backup.time.sleep'), \
+                     patch.object(sim,'apply',side_effect=accept):
+                    dialog.apply_button.click()
+                self.assertEqual(sim.blocks[44][8],22)
+                self.assertEqual(dialog.original['pump_summer_threshold'],22)
+                self.assertFalse(dialog.dirty())
+                self.assertEqual([tx[4] for tx in sim.writes if tx[1]==0x82],[44])
+                journal,=Path(directory).glob('*-journal.json')
+                self.assertEqual(load(journal)['status'],'complete')
             finally:
                 dialog.discard()
                 dialog.close()
