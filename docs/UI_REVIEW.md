@@ -1,0 +1,29 @@
+# Desktop UI review — alpha 3
+
+Source review following PR #52. This pass is presentation-only; no write,
+restore, capture or firmware-policy logic is changed.
+
+- Main window: separate mode/language and serial/action rows; always-visible
+  text mode banner; test mode uses the existing theme-aware write accent.
+  Icon-only port refresh/documentation buttons have localized accessible names.
+- Monitoring: vertically scrollable dashboard; wrapping text and values;
+  manual button names include the measurement.
+- Scalar editor: larger row height for edit/info controls, complete field
+  and LCD guidance in tooltips, bold mode notice, remove obsolete transition
+  wording from the numeric edit prompt.
+- Restore: parameter column stretches; other columns size to contents;
+  complete names/menu paths and source/target paths in tooltips.
+- Curves: mode notice and wrapped curve labels; light/dark palette-specific
+  curve colors and matching legend. Existing line styles retained.
+
+## Manual acceptance still required
+
+Run the full regression suite, then inspect both Finnish and English on a
+small screen (e.g. 1366×768), normal desktop and 125–150% scaling, with
+light and dark OS themes. Check all tabs and settings/curve/restore
+dialogs, long file paths, warnings, incident report, manual viewer and
+keyboard focus. Scroll where needed. Verify no controls are clipped and
+that warnings and disabled states are understandable. Report exact OS,
+theme, logical screen size and scale for remaining issues. No physical
+write is necessary for this review. A source review and offscreen tests
+do not establish visual acceptance on a real Windows or Linux display.

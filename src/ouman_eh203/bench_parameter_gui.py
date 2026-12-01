@@ -71,6 +71,9 @@ class BenchParameterDialog(QDialog):
         layout = QVBoxLayout(self)
         notice = QLabel(mode_notice(mode, lang=='fi'))
         notice.setWordWrap(True)
+        font = notice.font()
+        font.setBold(True)
+        notice.setFont(font)
         layout.addWidget(notice)
         warning = QLabel(self.t('Kynä muuttaa vain paikallista luonnosta. Kirjoitus edellyttää muutosten hyväksymistä.',
                                 'Pencil edits only the local draft. Writing requires approval.'))
@@ -153,7 +156,10 @@ class BenchParameterDialog(QDialog):
             pencil = QPushButton('✎' if limits is not None else 'ⓘ')
             pencil.setAccessibleName(self.t('Muokkaa ', 'Edit ') + self.label(key)
                 if limits is not None else self.t('Käsin: ', 'Manual: ') + self.label(key))
-            pencil.setToolTip(self.manual_hint(key))
+            pencil.setToolTip(pencil.accessibleName() + '\n' + self.manual_hint(key))
+            self.table.item(row, 1).setToolTip(self.label(key) + '\n' + self.manual_hint(key))
+            pencil.setMinimumHeight(pencil.sizeHint().height())
+            self.table.setRowHeight(row, max(self.table.rowHeight(row), pencil.sizeHint().height()+4))
             if limits is not None:
                 pencil.clicked.connect(lambda checked=False, k=key: self.edit(k))
                 self.pencils[key] = pencil
@@ -315,7 +321,7 @@ class BenchParameterDialog(QDialog):
             return
         value, ok = QInputDialog.getText(self, self.windowTitle(),
             self.label(key) + (f' ({unit})' if unit else '') + '\n' +
-            self.t('Kirjoitusalue / siirtymä', 'Write range / transition') + f': {low}…{high}\n' +
+            self.t('Kirjoitusalue', 'Write range') + f': {low}…{high}\n' +
             self.t('Askel', 'Step') + f': {factor}\n'+self.manual_hint(key),
             text=str(self.values[key]))
         if not ok:
@@ -401,6 +407,7 @@ class BenchParameterDialog(QDialog):
 
     def capture_done(self, result, detail):
         self.set_snapshot(result)
+        self.status.setToolTip(detail)
         if self.capture_error:
             self.status.setText(self.t('Luettu, mutta asetusten tulkinta epäonnistui: ',
                                        'Read completed, but settings interpretation failed: ') + detail)
@@ -429,6 +436,7 @@ class BenchParameterDialog(QDialog):
 
     def write_done(self, result, detail):
         worker = self.worker
+        self.status.setToolTip(detail)
         incident = result is None
         self.set_snapshot(result)
         message = self.t('Takaisinluku varmennettu. Pysyvyys vaatii uudelleenkäynnistyksen. ',

@@ -66,6 +66,9 @@ class CurveSettingsDialog(QDialog):
             notice=QLabel(mode_notice(self.mode,self.fi))
             notice.setWordWrap(True)
             layout.addWidget(notice)
+        font = notice.font()
+        font.setBold(True)
+        notice.setFont(font)
         self.read_button=QPushButton(self.t('Lue lämmityskäyrät','Read heating curves'))
         self.read_button.clicked.connect(self.capture)
         layout.addWidget(self.read_button)
@@ -78,6 +81,7 @@ class CurveSettingsDialog(QDialog):
             col=QVBoxLayout()
             row.addLayout(col,1)
             label=QLabel()
+            label.setWordWrap(True)
             self.curve_labels[pid]=label
             col.addWidget(label)
             plot=CurvePlot()
@@ -245,6 +249,7 @@ class CurveSettingsDialog(QDialog):
             self.set_snapshot(None)
             result=None
             detail=str(exc)
+        self.status.setToolTip(detail)
         self.status.setText(self.t('Luettu: ','Read: ') + detail if result is not None else
                             self.t('Luku epäonnistui: ','Read failed: ')+detail)
 

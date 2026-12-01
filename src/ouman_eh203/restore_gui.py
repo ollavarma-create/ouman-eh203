@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QPushButton,QLabel,QFileDialog,
-    QTableWidget,QTableWidgetItem,QAbstractItemView,QMessageBox,QCheckBox,QInputDialog,QProgressBar)
+    QTableWidget,QTableWidgetItem,QAbstractItemView,QHeaderView,QMessageBox,QCheckBox,QInputDialog,QProgressBar)
 from .backup import load, acquire, verify_file, observed_profile
 from .restore import (adaptive_plan as plan, execute_adaptive_simulated as execute_simulated,
     execute_adaptive_bench as execute_bench, block_identity, verify_restore_capture)
@@ -78,6 +78,9 @@ class RestoreDialog(QDialog):
         layout = QVBoxLayout(self)
         notice = QLabel(mode_notice(self.mode,lang=='fi'))
         notice.setWordWrap(True)
+        font = notice.font()
+        font.setBold(True)
+        notice.setFont(font)
         layout.addWidget(notice)
         self.source_button = QPushButton(self.tr2('Valitse palautettava varmuuskopio (lähde)','Choose backup to restore (source)'))
         self.source_button.clicked.connect(self.select_source)
@@ -115,7 +118,12 @@ class RestoreDialog(QDialog):
         self.table.setHorizontalHeaderLabels(self.tr2(
             ["Parametri","Kohde nyt","Palautettava","Yksikkö","Tila"],
             ["Parameter","Target now","Desired","Unit","Status"]))
-        layout.addWidget(self.table)
+        self.table.verticalHeader().setVisible(False)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for column in range(1,5):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        layout.addWidget(self.table, 1)
         self.apply_button = QPushButton((self.tr2('Palauta simulaattoriin','Restore to simulator') if sim is not None else self.tr2('Palauta kohdelaitteeseen','Restore to target controller')))
         self.apply_button.setEnabled(False)
         self.apply_button.clicked.connect(self.apply_restore)
@@ -153,6 +161,7 @@ class RestoreDialog(QDialog):
             return False
         self.source,self.source_path = source,str(path)
         self.source_label.setText(self.tr2("Lähde: ","Source: ")+self.source_path)
+        self.source_label.setToolTip(self.source_path)
         self.choose.setEnabled(True)
         self.status.setText(self.tr2("Lue kohdelaitteen nykyiset asetukset.","Read current target settings."))
         return True
@@ -321,6 +330,7 @@ class RestoreDialog(QDialog):
             status += '\n'+self.tr2('Pysyvyyttä uudelleenkäynnistyksen jälkeen ei ole varmennettu.',
                                      'Persistence after restart has not been verified.')
         self.status.setText(status+'\n'+self.tr2('Journal: ','Journal: ')+detail)
+        self.status.setToolTip(detail)
         self.technical_text = self.tr2('Poikkeavat raakalohkot (myös tuntemattomat tavut): ',
              'Different raw blocks (including unknown bytes): ')+str(report['raw_differences'])
         self.technical_text += '\n'+self.tr2('Kirjoitettu mutta muuttumaton ID: ',
@@ -346,6 +356,7 @@ class RestoreDialog(QDialog):
         self.clear_preview()
         self.status.setToolTip('')
         self.target_label.setText(self.tr2('Turvavarmuuskopio: ','Safety backup: ')+str(path))
+        self.target_label.setToolTip(str(path))
         if self.source is None:
             return False
         try:
@@ -452,9 +463,7 @@ class RestoreDialog(QDialog):
                 self.tr2("Tarkista käsin","Manual review") if key in self.manual_keys else
                 self.tr2("Muutos","Change") if before!=after else self.tr2("Sama","Same"))):
                 item = QTableWidgetItem(str(value))
-                if key in self.manual_keys:
-                    item.setToolTip(self.manual_hint(key))
+                if col==0 or key in self.manual_keys:
+                    item.setToolTip((PARAMETERS[key]['label'].get(self.lang) or key)+'\n'+self.manual_hint(key))
                 self.table.setItem(row,col,item)
-        self.table.resizeColumnsToContents()
-        self.table.horizontalHeader().setStretchLastSection(True)
         return True
