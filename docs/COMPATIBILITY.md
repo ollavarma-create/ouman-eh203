@@ -2,8 +2,8 @@
 
 [English user guide](USER_GUIDE.md) · [Käyttöohje](KAYTTOOHJE.md) · [Report a compatibility result / Raportoi testitulos](https://github.com/ollavarma-create/ouman-eh203/issues/new?template=firmware-compatibility.md)
 
-Status: 2026-12-01, alpha 3 development after PR #51. The published 0.1.0a2
-has earlier limitations. This is an evidence register, not a firmware
+Status: 2026-12-01, alpha 3 (0.1.0a3), evidence through PR #51.
+Alpha 2 (0.1.0a2) has earlier limitations. This is an evidence register, not a firmware
 allowlist, certification or promise of complete recovery.
 
 ## Observed firmware and current desktop policy

@@ -2,7 +2,7 @@
 
 [English](USER_GUIDE.md) · [Projektin README](../README.md) · [Alpha-testaus](ALPHA_TESTING.md)
 
-Tämä ohje kuvaa vielä julkaisematonta alfa 3 -kehitysversiota PR51:n jälkeen. Julkaistussa versiossa 0.1.0a2 on aiemmat rajoitukset. Ouman EH-203 Manager on riippumaton lämmönsäätimen hallintasovellus. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
+Tämä ohje kuvaa alfa 3 -versiota (0.1.0a3). Alfa 2 -versiossa (0.1.0a2) on aiemmat rajoitukset. Julkaistut paketit löytyvät Releases-sivulta. Ouman EH-203 Manager on riippumaton lämmönsäätimen hallintasovellus. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
 
 ## 1. Asennus ja liittäminen
 

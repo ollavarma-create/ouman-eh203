@@ -2,7 +2,7 @@
 
 [Suomeksi](KAYTTOOHJE.md) · [Project README](../README.md) · [Alpha testing](ALPHA_TESTING.md)
 
-This guide describes the unreleased alpha 3 development version after PR #51. The published 0.1.0a2 has earlier limitations. Ouman EH-203 Manager is an independent desktop alpha. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
+This guide describes alpha 3 (0.1.0a3). Alpha 2 (0.1.0a2) has earlier limitations. See Releases for published builds. Ouman EH-203 Manager is an independent desktop alpha. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
 
 ## 1. Installation and connection
 

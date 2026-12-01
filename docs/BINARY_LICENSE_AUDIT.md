@@ -78,3 +78,12 @@ Reference: [Qt LGPL guidance](https://www.qt.io/development/open-source-lgpl-obl
 Do not treat passing CI, this checklist, or the upstream license texts alone
 as proof of compliance. Do not publish binary candidates until these items
 are resolved. Source distribution of the project's own MIT code is separate.
+
+## Alpha 3 candidate follow-up
+
+The new build pin is Nuitka 4.4; PySide6 remains 6.10.3 and pySerial 3.5.
+The observations, runtime provenance and hashes above are historical, not
+verification of alpha 3 binaries. Review actual candidate inventories,
+notices, compilation reports and source/relinking obligations against the
+final artifacts. The existing distribution checklist remains open; a green
+build is not a license audit.
