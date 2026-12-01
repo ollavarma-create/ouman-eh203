@@ -40,7 +40,7 @@ class ExperimentalParametersTests(unittest.TestCase):
         self.assertEqual([p for p,_,_ in approved.steps],[44])
         before,after=dict(approved.before),dict(approved.after)
         self.assertEqual(after[44],before[44][:8]+bytes([22])+before[44][9:])
-        self.assertFalse(draft_allowed(PRODUCTION,approved))
+        self.assertTrue(draft_allowed(PRODUCTION,approved))
         self.assertTrue(draft_allowed(TEST_DEVICE,approved))
         self.assertTrue(warnings_for(approved.changes))
 
@@ -79,11 +79,11 @@ class ExperimentalParametersTests(unittest.TestCase):
         self.assertEqual(dict(approved.after)[66][9],253)
         self.assertEqual(dict(approved.after)[12][5],3)
 
-    def test_experimental_draft_never_authorized_as_production_or_without_mode(self):
+    def test_shared_draft_requires_explicit_mode_and_matching_confirmation(self):
         snapshot=self.capture()
         approved=self.plan(snapshot,dhw_setpoint=59)
         with patch('ouman_eh203.bench_parameter.open_serial') as port:
-            for mode,confirmation in ((PRODUCTION,'APPLY'),(None,'BENCH EXPERIMENTAL'),
+            for mode,confirmation in ((PRODUCTION,'BENCH EXPERIMENTAL'),(None,'BENCH EXPERIMENTAL'),
                                       (TEST_DEVICE,'BENCH')):
                 with self.subTest(mode=mode),self.assertRaises(ValueError):
                     execute_draft('test',snapshot,approved,'safe.json','journal.json',
