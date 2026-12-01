@@ -25,10 +25,9 @@ Accepting a draft does not transmit anything.
 
 ## Write policy
 
-Production firmware 2.15 retains the existing physically exercised
-five-point envelope (15–70 °C, non-increasing Y). Three-point writes
-are newly proposed, not physically verified; use an isolated test
-controller. Test mode permits active points within the existing editor
+Production firmware 2.15 uses the same envelope for both modern active
+curve types (15–70 °C, non-increasing Y). The policy expansion does not
+alter the transaction engine. Test mode permits active points within the existing editor
 setting range 5–120 °C, integer degrees and increasing X. Rising
 segments are warned about. No prior exact transition or one-coordinate
 limit. Unknown firmware/layout requires BENCH EXPERIMENTAL confirmation;
@@ -40,8 +39,10 @@ identity/stale state, journals, checks readback and captures final state.
 Only the active curve's known bytes are patched. An acknowledged but
 unchanged write is reported as not applied; unexpected mirror changes,
 including firmware recalculation of inactive points, stop without retry.
-Physical three-point acceptance and connected-load functional acceptance
-remain unverified.
+L1 three-point physical readback and LCD agreement have been reported.
+L2 three-point physical acceptance, restart persistence and connected-load
+functional acceptance remain unverified. Complete isolated L2 and restart
+checks before merging the production-policy expansion.
 
 ## Capture optimization
 
@@ -70,3 +71,15 @@ Operator reported 209 tests passed and the physical five-point editor
 working. Subsequent 211 and 214 passing tests and screenshots established
 L1 and L2 GUI curve editing in the final PR #31 baseline. Curve-specific
 post-restart persistence was not explicitly established.
+
+
+## Operator evidence, 2026-12-01
+
+PR #48: 272 automated tests passed. Firmware 2.15 L1 five-point center
+22→23 °C (production selection) and L1 three-point center 26→27 °C
+(test selection) were reported successful on the LCD. Both journals
+recorded complete readback, ID65 offset 3 and the expected ID12 mirror
+offset 1; other monitored setting blocks were unchanged. Inactive curve
+coordinates were unchanged. The journals mark persistence unverified.
+This evidence is not a claim of L2 testing or connected-load acceptance.
+No private raw captures are included.

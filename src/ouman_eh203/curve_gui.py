@@ -187,13 +187,13 @@ class CurveEditor(QDialog):
             msg += "\n" + ("Virhe: menoveden asettelualue 5–120 °C." if self.fi else "Error: supply setting range 5–120 °C.")
         if not descending:
             msg += "\n" + ("Varoitus: käyrässä on nouseva osuus." if self.fi else "Warning: curve contains a rising segment.")
-        if not self.experimental and (not self.within_test_bounds or self.original.mode != 0):
-            msg += "\n" + ("Kirjoitusrajoitus: nykyisen validoidun kirjoitusalueen ulkopuolella (5-pistetila, 15–70 °C, laskeva tai vaakasuora)." if self.fi else "Write restriction: outside current validated write envelope (five-point mode, 15–70 °C, non-increasing).")
+        if not self.experimental and (not self.within_test_bounds or self.original.provisional):
+            msg += "\n" + ("Kirjoitusrajoitus: nykyisen validoidun kirjoitusalueen ulkopuolella (tunnistettu moderni käyrä, 15–70 °C, laskeva tai vaakasuora)." if self.fi else "Write restriction: outside current validated write envelope (recognized modern curve, 15–70 °C, non-increasing).")
         if estimate is not None:
             msg += (" Arvio: " if self.fi else " Estimate: ")+f"{estimate:.1f} °C"
         if self.experimental:
             msg += '\n' + ('Kokeellinen käyrä: tarkista LCD ja toiminta.' if self.fi else 'Experimental curve: check LCD and operation.')
-        allowed = valid if self.experimental else self.original.mode==0 and self.within_test_bounds
+        allowed = valid if self.experimental else not self.original.provisional and self.within_test_bounds
         self.apply_button.setEnabled(self.writable and allowed and points!=self.original.active)
         self.info.setText(msg)
         self.plot.update()

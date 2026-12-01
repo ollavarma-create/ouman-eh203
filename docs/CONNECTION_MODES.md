@@ -14,8 +14,9 @@ controller selection is not persisted across application restarts.
   check the LCD and installation requirements; technical encoding limits
   are not manufacturer limits. Production approval is APPLY, not BENCH.
   This is not a claim that every mapped setting or installation has been
-  functionally tested. The active curve editor retains the five-point
-  production envelope; three-point writes require an isolated test controller.
+  functionally tested. The active curve editor uses the same production
+  envelope for modern three- and five-point curves; legacy curve writes
+  remain isolated test-controller operations.
   Physical restore is preview-only until production restore is established.
 - **Serial port – Test controller:** the registry-driven experimental scalar editor exposes
   the 69 mapped non-curve fields whose individual ID and payload length
@@ -45,8 +46,10 @@ A successful isolated experiment is evidence for review, not automatic
 production approval. Future production profiles should encode the
 approved capabilities and relevant restrictions per firmware/layout.
 
-The scalar editor is shared across both physical modes. Three-point experimental writes are available; legacy restore remains a follow-up. No new physical acceptance
-is implied by the expanded editor.
+The scalar editor is shared across both physical modes. Modern three-point
+production support uses the same transaction engine; the isolated L2 and
+restart acceptance checks remain required before merging the expansion.
+Legacy restore remains a follow-up.
 
 ## Observed read profile
 
