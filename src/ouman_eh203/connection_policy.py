@@ -18,8 +18,8 @@ def mode_notice(mode, fi=False):
                 'TESTILAITE: vain eristetty säädin, kuormat irrotettu. '
                 'Jokainen kirjoitus vaatii hyväksynnän.')
     if mode == PRODUCTION:
-        return ('PRODUCTION CONTROLLER: only currently accepted write paths.' if not fi else
-                'TUOTANTOLAITE: vain tällä hetkellä hyväksytyt kirjoitustoiminnot.')
+        return ('PRODUCTION CONTROLLER: supported firmware and mapped settings; check installation limits.' if not fi else
+                'TUOTANTOLAITE: tuettu firmware ja tunnistetut asetukset; tarkista asennuksen rajat.')
     return 'Simulator' if not fi else 'Simulaattori'
 
 
@@ -29,14 +29,28 @@ def production_profile(snapshot):
             and firmware_version(snapshot) == '2.15')
 
 
+def validate_production_draft(approved):
+    from .bench_parameter import draft_write_policy
+    if not (len(approved.identity) == 9 and approved.identity[4:7] == b'203'
+            and approved.identity[8] == 215):
+        raise ValueError('Production firmware not supported')
+    if approved.experimental_settings:
+        from .experimental_parameters import validate_production
+        validate_production(approved)
+    elif draft_write_policy(approved) != 'routine':
+        raise ValueError('Write not authorized for production controller')
+
+
 def draft_allowed(mode, approved):
     from .bench_parameter import draft_write_policy
     if mode == TEST_DEVICE:
         return True
     if mode == PRODUCTION:
-        return (len(approved.identity) == 9 and approved.identity[4:7] == b'203'
-                and approved.identity[8] == 215
-                and draft_write_policy(approved) == 'routine')
+        try:
+            validate_production_draft(approved)
+            return True
+        except ValueError:
+            return False
     return False
 
 
