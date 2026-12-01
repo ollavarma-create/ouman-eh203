@@ -68,10 +68,19 @@ class ConnectionPolicyTests(unittest.TestCase):
                 production.set_snapshot(self.snapshot)
                 bench.set_snapshot(self.snapshot)
                 self.assertTrue(production.pencils['dhw_setpoint'].isEnabled())
-                self.assertNotIn('dhw_high_alarm', production.pencils)
-                self.assertNotIn('dhw_high_alarm', production.original)
-                row = production.keys.index('dhw_high_alarm')
-                self.assertIn('Read only', production.table.item(row, 4).text())
+                self.assertTrue(production.pencils['dhw_high_alarm'].isEnabled())
+                self.assertEqual(len(production.original),69)
+                self.assertEqual(set(production.original),set(bench.original))
+                with patch('ouman_eh203.bench_parameter_gui.QInputDialog.getText',
+                           return_value=('72',True)):
+                    production.edit('dhw_high_alarm')
+                self.assertTrue(production.apply_button.isEnabled())
+                production.discard()
+                with patch('ouman_eh203.bench_parameter_gui.QInputDialog.getText',
+                           return_value=('121',True)):
+                    production.edit('dhw_high_alarm')
+                self.assertFalse(production.apply_button.isEnabled())
+                production.discard()
                 self.assertTrue(bench.pencils['dhw_high_alarm'].isEnabled())
                 restore.approved_steps=[(13,{}, {})]
                 restore.refresh_actions()
@@ -86,6 +95,12 @@ class ConnectionPolicyTests(unittest.TestCase):
 
 
     def test_test_controller_read_button_uses_full_capture_and_enables_editing(self):
+        self._check_scalar_workflow(TEST_DEVICE)
+
+    def test_production_read_button_uses_full_capture_and_enables_editing(self):
+        self._check_scalar_workflow(PRODUCTION)
+
+    def _check_scalar_workflow(self, mode):
         import os
         import tempfile
         from contextlib import nullcontext
@@ -103,7 +118,7 @@ class ConnectionPolicyTests(unittest.TestCase):
         data[8],data[10]=25,5
         sim.blocks[44]=bytes(data)
         with tempfile.TemporaryDirectory() as directory:
-            dialog=BenchParameterDialog('test','en',mode=TEST_DEVICE)
+            dialog=BenchParameterDialog('test','en',mode=mode)
             dialog.directory=Path(directory)
             def run_worker(worker, callback):
                 # Run the real worker synchronously; only scheduling is replaced.
@@ -139,8 +154,8 @@ class ConnectionPolicyTests(unittest.TestCase):
                     sim.blocks[pid]=data
                     return True
                 with patch.object(dialog,'start',side_effect=run_worker), \
-                     patch('ouman_eh203.write_confirmation.QInputDialog.getText',
-                           return_value=('BENCH EXPERIMENTAL',True)), \
+                     patch('ouman_eh203.bench_parameter_gui.confirm_write',
+                           return_value='APPLY' if mode==PRODUCTION else 'BENCH EXPERIMENTAL'), \
                      patch('ouman_eh203.bench_parameter.open_serial',
                            side_effect=lambda *a,**k: nullcontext(sim)), \
                      patch('ouman_eh203.backup.time.sleep'), \
