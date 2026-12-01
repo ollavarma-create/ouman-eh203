@@ -25,7 +25,7 @@ class LayoutDiagnosticsTests(unittest.TestCase):
                 del sim.blocks[pid]
             for pid in (58, 59):
                 sim.blocks[pid] = sim.blocks[pid][:2]
-        return acquire(sim, Path(self.temp.name)/'capture.json', 0,
+        return acquire(sim, Path(self.temp.name)/f'capture-{firmware}.json', 0,
                        quick=quick, progress=lambda *_: None)
 
     def test_modern_layout(self):
