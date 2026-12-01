@@ -8,9 +8,7 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QPushButton, QInputDialog, QTableWidget, QTableWidgetItem,
     QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
 from .backup import acquire, inspection_profile, inspection_fields, firmware_version, firmware_warning
-from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_limits,
-    PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft,
-    partial_parameter_values)
+from .bench_parameter import FIELD_MAP, expanded_draft_preview as draft_preview, execute_draft
 from .metadata import PARAMETERS
 from .transport import open_serial
 from .write_confirmation import confirm_write
@@ -18,7 +16,6 @@ from .incident_gui import show_incident
 from .connection_policy import PRODUCTION, TEST_DEVICE, SERIAL_MODES, mode_notice, production_profile, draft_allowed
 from .experimental_parameters import KEYS as EXPERIMENTAL_KEYS, limits as experimental_limits, production_limits, values_from_capture, warnings_for
 from .connection_policy import validate_production_draft
-from .bench_parameter import ROUTINE_KEYS
 
 
 class BenchWorker(QThread):
