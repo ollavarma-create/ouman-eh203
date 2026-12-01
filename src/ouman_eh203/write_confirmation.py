@@ -44,6 +44,9 @@ def confirm_write(parent,approved,lines,lang):
     if policy=='experimental_firmware':
         prompt+='\n\n'+t('VAROITUS: firmwarea ei ole kirjoitustestattu. Sama lohkorakenne ei todista asetusten merkitystä.',
                            'WARNING: firmware write behavior is untested. Matching layout does not establish field semantics.')
+    if getattr(approved, 'partial_layout', ()):
+        prompt+='\n\n'+t('Tarkista nykyinen asetusarvo säätimen LCD-näytöltä ennen vahvistamista. Kentän merkitystä tässä rakenteessa ei ole varmennettu.',
+                           'Compare the current setting with the controller LCD before confirming. Field semantics in this layout are unverified.')
     prompt+='\n\n'+t('Vain eristetty kohdelaite, kuormat irrotettu. Vahvista kirjoittamalla ',
                         'Isolated target controller only, loads disconnected. Type to confirm: ')+required
     value,ok=QInputDialog.getText(parent,title,prompt)
