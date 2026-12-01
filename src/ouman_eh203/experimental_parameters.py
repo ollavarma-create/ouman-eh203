@@ -58,8 +58,13 @@ def validate_production(approved):
     from .backup import READ_LENGTHS
     if approved.experimental_firmware or dict(approved.partial_layout) != READ_LENGTHS:
         raise ValueError('Production controller requires the supported complete layout')
-    state = available_values(dict(approved.after))
-    for key, _, new in approved.changes:
+    validate_production_values(approved.changes, dict(approved.after))
+
+
+def validate_production_values(changes, blocks):
+    """The same value and dependency checks for editing and restoring."""
+    state = available_values(blocks)
+    for key, _, new in changes:
         bounds = production_limits(key)
         if bounds is None or not bounds[0] <= new <= bounds[1]:
             raise ValueError('Outside production range: ' + key)
@@ -102,9 +107,8 @@ MIRRORS = {
 }
 
 
-def plan(snapshot, values):
-    from .bench_parameter import Draft, _partial_state
-    identity, state, layout = _partial_state(snapshot)
+def plan_state(state, values):
+    """Patch mapped fields on a fresh target state, never replay a source block."""
     available = available_values(state)
     if set(values) - set(available):
         raise ValueError('Unknown field or candidate ID/length mismatch')
@@ -151,6 +155,13 @@ def plan(snapshot, values):
                 expected[mid] = other[:pos]+payload+other[pos+len(payload):]
         steps.append((pid, tuple(current.items()), tuple(expected.items())))
         current = expected
+    return tuple(changes), tuple(steps), current
+
+
+def plan(snapshot, values):
+    from .bench_parameter import Draft, _partial_state
+    identity, state, layout = _partial_state(snapshot)
+    changes, steps, current = plan_state(state, values)
     return Draft(identity, READ_LENGTHS[1], tuple(state.items()),
                  tuple(current.items()), tuple(changes), tuple(steps),
                  expanded=True,

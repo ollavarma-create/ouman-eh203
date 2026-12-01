@@ -12,6 +12,8 @@ from .registry import FIELDS
 from decimal import Decimal
 from .schedules import semantic_key, equivalent_readback
 from .transaction import write_and_observe
+from .connection_policy import PRODUCTION, TEST_DEVICE
+from .experimental_parameters import MAP, available_values, plan_state, validate_production_values
 
 IDS=(4,5,6,7,8,9,12,13,14,16,17,43,44,47,65,66)
 ORDER=(65,66,12,13,16,43,44,14,47,4,6,8)
@@ -49,16 +51,24 @@ def verify_restore_capture(snapshot):
     observed_profile(snapshot)
 
 
-def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=False,adaptive=False):
+def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=False,adaptive=False,mode=None):
     for snap in (source,current):
         verify_restore_capture(snap)
     authorize(block_identity(source),block_identity(current),allow_device_mismatch,allow_firmware_mismatch)
-    return build(source,{i:block(current,i) for i in IDS},adaptive=adaptive)
+    validate_restore_mode(mode,block_identity(source),block_identity(current))
+    return build(source,{i:block(current,i) for i in IDS},adaptive=adaptive,mode=mode)
+
+
+def validate_restore_mode(mode,source_identity,target_identity):
+    if mode not in (None,PRODUCTION,TEST_DEVICE,'backup'):
+        raise ValueError('Unknown restore mode')
+    if mode==PRODUCTION and (target_identity[8]!=215 or source_identity[8] not in (215,216)):
+        raise ValueError('Production restore requires target 2.15 and source 2.15 or 2.16')
 
 def block_identity(s):
     return bytes.fromhex(s['records']['1']['data'])[:9]
 
-def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=()):
+def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=(),mode=None):
     state=dict(before)
     steps=[]
     def add(pid,expected,force=False):
@@ -81,6 +91,20 @@ def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=()):
             persist_curves=True
     for pid in ORDER:
         if pid in skip_ids:
+            continue
+        if mode is not None and pid in (12,13,14,16,44,47):
+            # One group per block; a rejected group must not hide other
+            # independent groups. Preserve all non-mapped bytes and mirrors.
+            desired = available_values({i:block(source,i) for i in IDS})
+            values = {key:value for key,value in desired.items() if MAP[key][0]==pid}
+            try:
+                changes, _, expected = plan_state(state,values)
+                if mode==PRODUCTION:
+                    validate_production_values(changes,expected)
+                add(pid,expected)
+            except ValueError:
+                if not adaptive:
+                    raise
             continue
         try:
             expected=propose(source,pid,state)
@@ -107,8 +131,9 @@ def build(source,before,*,persist_curves=False,adaptive=False,skip_ids=()):
     if adaptive:
         # A coupled pump configuration is attempted only when every required
         # exact transition is valid. Other configurations remain manual.
-        for pid,expected in _pump_proposals(source,state):
-            add(pid,expected)
+        if mode is None:
+            for pid,expected in _pump_proposals(source,state):
+                add(pid,expected)
         return steps
     desired={i:block(source,i) for i in IDS}
     for name,i,offset,width,*_ in FIELDS:
@@ -207,7 +232,7 @@ def adaptive_plan(source,current,**kwargs):
     return plan(source,current,adaptive=True,**kwargs)
 
 
-def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60, progress=None, adaptive=False):
+def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=False,allow_firmware_mismatch=False,journal_path=None,settle=lambda:None, mode_wait=lambda:None, clock=time.monotonic, stable_seconds=0, mode_timeout=60, progress=None, adaptive=False, mode=None, safety_sha256=None):
     notify = progress or (lambda *_: None)
     total = len(steps)
     notify('check',0,total,0)
@@ -218,7 +243,8 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
     if actual!=(target_identity if target_identity is not None else block_identity(source)):
         raise ValueError('Target differs from approved identity')
     authorization = authorize(block_identity(source),actual,allow_device_mismatch,allow_firmware_mismatch)
-    if steps!=build(source,read(),adaptive=adaptive):
+    validate_restore_mode(mode,block_identity(source),actual)
+    if steps!=build(source,read(),adaptive=adaptive,mode=mode):
         raise ValueError('Stale or modified plan')
     journal=None
     if journal_path is not None:
@@ -227,6 +253,8 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
                      target_identity=actual.hex(),source_identity=block_identity(source).hex(),
                      protocol_profile=PROFILE,experimental=authorization['experimental'],
                      status='running',persistence_verified=False,entries=[])
+        if mode is not None:
+            journal.update(connection_mode=mode,safety_sha256=safety_sha256)
         with journal_path.open('x') as f:
             json.dump(journal,f)
             f.flush()
@@ -267,7 +295,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
             not_applied.add(pid)
             entry['status']='not_applied'
             save()
-            remaining=build(source,observed,adaptive=True,skip_ids=not_applied)
+            remaining=build(source,observed,adaptive=True,skip_ids=not_applied,mode=mode)
             approved=[(p,e[p]) for p,_,e in steps[index+1:] if p not in not_applied]
             if [(p,e[p]) for p,_,e in remaining]!=approved:
                 raise ValueError('Unapplied write requires new authorization')
@@ -309,7 +337,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
                 if sample!=observed:
                     stable_since=clock()
                 observed=sample
-            remaining=build(source,observed,persist_curves=True,adaptive=adaptive)
+            remaining=build(source,observed,persist_curves=True,adaptive=adaptive,mode=mode)
             approved=[(p,e[p]) for p,_,e in steps[index+1:]]
             if [(p,e[p]) for p,_,e in remaining]!=approved:
                 raise ValueError('Mode transition requires new write authorization')
@@ -334,7 +362,7 @@ def _execute(sim,source,steps,log,*,target_identity=None,allow_device_mismatch=F
     if adaptive:
         report=restore_report(source,result)
         report['not_applied_ids']=sorted(not_applied)
-    elif build(source,result):
+    elif build(source,result,mode=mode):
         raise ValueError('Final state still requires restore')
     if journal is not None:
         journal['status']='partial' if adaptive and not report['complete'] else 'complete'
@@ -367,20 +395,24 @@ def execute_simulated(sim,source,steps,log,**kwargs):
         raise TypeError('Simulation only')
     return _execute(sim,source,steps,log,**kwargs)
 
-def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_device_mismatch=False,allow_firmware_mismatch=False,progress=None,adaptive=False):
-    """Experimental physical restore, isolated controller only."""
+def execute_bench(port,source,current,log,*,journal_path,confirmation,allow_device_mismatch=False,allow_firmware_mismatch=False,progress=None,adaptive=False,mode=None):
+    """Physical restore; production policy is explicit, never inferred."""
     from .transport import open_serial
     import time
-    if confirmation!='BENCH' or journal_path is None:
-        raise ValueError('Isolated bench confirmation and journal required')
+    if mode not in (None,PRODUCTION,TEST_DEVICE):
+        raise ValueError('Physical restore requires a serial controller mode')
+    required = 'APPLY' if mode==PRODUCTION else 'BENCH'
+    if confirmation!=required or journal_path is None:
+        raise ValueError('Restore confirmation and journal required: '+required)
     steps=plan(source,current,allow_device_mismatch=allow_device_mismatch,
-               allow_firmware_mismatch=allow_firmware_mismatch,adaptive=adaptive)
+               allow_firmware_mismatch=allow_firmware_mismatch,adaptive=adaptive,mode=mode)
     with open_serial(port) as ser:
         return _execute(ser,source,steps,log,target_identity=block_identity(current),
                         allow_device_mismatch=allow_device_mismatch,
                         allow_firmware_mismatch=allow_firmware_mismatch,
                         journal_path=journal_path,settle=lambda:time.sleep(5),
-                        mode_wait=lambda:time.sleep(2),stable_seconds=10,progress=progress,adaptive=adaptive)
+                        mode_wait=lambda:time.sleep(2),stable_seconds=10,progress=progress,adaptive=adaptive,
+                        mode=mode,safety_sha256=current['records_sha256'])
 
 
 def execute_adaptive_bench(*args,**kwargs):

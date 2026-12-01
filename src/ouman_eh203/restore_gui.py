@@ -29,15 +29,15 @@ class RestoreWorker(QThread):
             if self.steps is not None:
                 self.restore_progress.emit('check',0,len(self.steps),0)
                 if self.sim is None:
-                    if self.mode != TEST_DEVICE:
-                        raise ValueError('Physical restore requires test controller mode')
+                    if self.mode not in (PRODUCTION,TEST_DEVICE):
+                        raise ValueError('Physical restore requires a serial controller mode')
                     current = load(self.safety_path)
                     verify_restore_capture(current)
-                    if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved) != self.steps:
+                    if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,mode=self.mode) != self.steps:
                         raise ValueError('Safety backup or approved plan changed')
-                    report = execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,progress=self.restore_progress.emit)
+                    report = execute_bench(self.port,self.source,current,[],journal_path=self.path,confirmation=self.bench_confirmation,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,progress=self.restore_progress.emit,mode=self.mode)
                 else:
-                    report = execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path,progress=self.restore_progress.emit)
+                    report = execute_simulated(self.sim, self.source, self.steps, [], target_identity=block_identity(self.target), allow_device_mismatch=True, allow_firmware_mismatch=self.firmware_approved, journal_path=self.path,progress=self.restore_progress.emit,mode='backup')
                 self.outcome.emit(report, str(self.path))
                 return
             ser = self.sim if self.sim is not None else open_serial(self.port)
@@ -53,6 +53,8 @@ class RestoreWorker(QThread):
             self.outcome.emit(None, str(exc) + (' | Journal: ' + str(self.path) if self.steps is not None else ''))
 from .restore_preview import adaptive_preview as preview
 from .metadata import PARAMETERS
+from .experimental_parameters import warnings_for, MAP
+from decimal import Decimal
 
 class RestoreDialog(QDialog):
     def __init__(self, source, lang, parent=None, *, port='', sim=None, mode=PRODUCTION):
@@ -87,7 +89,8 @@ class RestoreDialog(QDialog):
         self.choose.clicked.connect(self.select)
         self.choose.setEnabled(source is not None)
         layout.addWidget(self.choose)
-        self.status.setText(self.tr2("Vain suunnittelu – ei kirjoituksia.","Preview only – no writes."))
+        self.status.setText(self.tr2("Valitse lähde ja lue kohde. Korvaavalle säätimelle suositellaan tehdasasetuksia.",
+                                    "Choose source and read target. Factory defaults are recommended for a replacement controller."))
         self.target_label = QLabel(self.tr2('Ei valittua kohdetta','No target selected'))
         self.target_label.setWordWrap(True)
         layout.addWidget(self.target_label)
@@ -210,7 +213,7 @@ class RestoreDialog(QDialog):
         idle = self.worker is None and not self.processing_capture
         self.source_button.setEnabled(idle)
         self.choose.setEnabled(idle and self.source is not None)
-        self.apply_button.setEnabled(idle and bool(self.approved_steps) and self.mode != PRODUCTION)
+        self.apply_button.setEnabled(idle and bool(self.approved_steps) and self.target is not None)
         self.close_button.setEnabled(idle)
 
     def capture_done(self, result, detail):
@@ -227,13 +230,9 @@ class RestoreDialog(QDialog):
             self.target = result
             self.safety_path = detail
             if self.open_target(detail):
-                report = preview(self.source,result)
+                report = preview(self.source,result,mode=self.mode)
                 if report["status"] == "preview_only" and report["steps"]:
-                    self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
-                    if self.mode == PRODUCTION:
-                        self.status.setText(self.status.text()+'\n'+self.tr2(
-                            'Tuotantolaite: palautus vain esikatseluna; kirjoitusta ei ole hyväksytty.',
-                            'Production controller: restore preview only; writing has not been approved.'))
+                    self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved,mode=self.mode)
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.approved_steps = None
             self.status.setText(self.tr2("Suunnitelma hylätty: ","Preview rejected: ")+str(exc))
@@ -242,14 +241,17 @@ class RestoreDialog(QDialog):
             self.refresh_actions()
 
     def apply_restore(self):
-        if self.mode == PRODUCTION or self.worker is not None or self.processing_capture or not self.approved_steps:
+        if self.worker is not None or self.processing_capture or not self.approved_steps or self.target is None:
             return
         confirmation = None
         if self.sim is None:
             identity = block_identity(self.target)
             target_info = f'EH-203 {identity[8]//100}.{identity[8]%100:02d} | {identity.hex()} | {self.port}\n\n'
-            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),target_info+self.tr2('Palautus voi muuttaa useita asetuksia ja lähtöjen toimintaa. Varmista turvallinen käyttötila: eristetty kohdelaite, kuormat irrotettu. Vahvista kirjoittamalla BENCH.','Restore can change multiple settings and output operation. Ensure a safe state: isolated target controller, loads disconnected. Type BENCH to confirm.'))
-            if not ok or confirmation != 'BENCH':
+            required = 'APPLY' if self.mode==PRODUCTION else 'BENCH'
+            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),target_info+self.tr2(
+                'Palautus voi muuttaa useita asetuksia ja lähtöjen toimintaa. Varmista turvallinen käyttötila ja irrota kuormat ennen palautusta. Tarkista LCD, anturit ja toiminta ennen käyttöönottoa. Vahvista kirjoittamalla ',
+                'Restore can change multiple settings and outputs. Ensure a safe state and disconnect loads before restoration. Check LCD, sensors and operation before commissioning. Type to confirm: ')+required)
+            if not ok or confirmation != required:
                 return
         elif QMessageBox.question(self,self.windowTitle(),self.tr2("Palautetaanko asetukset simulaattoriin?","Restore settings to simulator?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
             return
@@ -323,8 +325,7 @@ class RestoreDialog(QDialog):
              'Different raw blocks (including unknown bytes): ')+str(report['raw_differences'])
         self.technical_text += '\n'+self.tr2('Kirjoitettu mutta muuttumaton ID: ',
              'Acknowledged but unchanged IDs: ')+str(report.get('not_applied_ids',[]))
-        self.technical_text += '\n'+self.tr2('Palautusmoottorin ulkopuoliset ID:t: ',
-             'IDs outside restore engine: ')+str(report['excluded_ids'])
+        self.technical_text += '\n'+self.coverage_text(report['excluded_ids'])
         self.technical_text += '\n'+self.tr2('Tarkista säätimen LCD-valikot ennen käyttöönottoa.',
              'Check controller LCD menus before commissioning.')
         self.technical.setEnabled(True)
@@ -348,7 +349,7 @@ class RestoreDialog(QDialog):
         if self.source is None:
             return False
         try:
-            report = preview(self.source,load(path))
+            report = preview(self.source,load(path),mode=self.mode)
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.status.setText(self.tr2("Suunnitelma hylätty: ","Preview rejected: ")+str(exc))
             return False
@@ -363,7 +364,7 @@ class RestoreDialog(QDialog):
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
                 self.status.setText(self.tr2("Peruutettu","Cancelled"))
                 return False
-        if report['compatible'] and report['experimental'] and self.mode != PRODUCTION:
+        if report['compatible'] and report['experimental']:
             warning = self.tr2(
                 'Rakenteet vastaavat samaa protokollaprofiilia. Firmwarea ei ole kattavasti testattu; toiminta voi olla epävakaata. Palautus vain eristetyllä kohdelaitteella. Jatketaanko suunnitteluun?',
                 'Structures match a common protocol profile. Firmware has not been fully tested; operation may be unstable. Restore only on an isolated target controller. Continue preview?')
@@ -372,9 +373,6 @@ class RestoreDialog(QDialog):
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
                 self.status.setText(self.tr2('Peruutettu','Cancelled'))
                 return False
-            self.firmware_approved = True
-        if report['compatible'] and report['experimental'] and self.mode == PRODUCTION:
-            # Permit analysis only, never transmission; apply and worker are guarded.
             self.firmware_approved = True
         if report["device_mismatch"] and report["compatible"]:
             if QMessageBox.question(self,self.windowTitle(),self.tr2(
@@ -386,8 +384,19 @@ class RestoreDialog(QDialog):
         self.status.setText(identity+" · "+self.tr2("Vain suunnittelu","Preview only")+"\n"+
             (self.tr2("Lohkorakenne ei ole tuettu; kaikki kirjoitukset estetty.","Unsupported block layout; all writes blocked.") if not report["compatible"] else
             self.tr2("Suunnitellut kirjoitusoperaatiot: ","Planned write operations: ")+str(len(report["steps"]))+"\n"+
-            self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(len(report["excluded_ids"]))))
-        self.technical_text = self.tr2('Protokollaprofiili: ','Protocol profile: ')+report['profile']+'\n'+self.tr2("Suunnitellut kirjoitus-ID:t: ","Planned write IDs: ")+str(report["steps"])+"\n"+self.tr2("Palautusmoottorin ulkopuoliset ID:t: ","IDs outside restore engine: ")+str(report["excluded_ids"])
+            self.tr2("Havaitut ID:t palautusmoottorin ulkopuolella: ","Observed IDs outside restore engine: ")+str(sum(r['status']=='accepted' and int(k) in report['excluded_ids'] for k,r in (self.target or {}).get('records',{}).items()))))
+        self.technical_text = self.tr2('Protokollaprofiili: ','Protocol profile: ')+report['profile']+'\n'+self.tr2("Suunnitellut kirjoitus-ID:t: ","Planned write IDs: ")+str(report["steps"])+"\n"+self.coverage_text(report["excluded_ids"])
+        if 'projected' in report:
+            projected = {key:a for key,a,b,_ in report['projected']['fields']}
+            changes = [(key,Decimal(a),Decimal(projected[key]))
+                       for key,a,b,_ in report['fields']
+                       if key in MAP and key in projected and Decimal(a)!=Decimal(projected[key])]
+            warnings = warnings_for(changes,fi=self.lang=='fi')
+            if warnings:
+                self.technical_text += '\n'+self.tr2('Asetusvaroitukset:','Setting warnings:')+'\n'+'\n'.join(warnings)
+                self.status.setText(self.status.text()+'\n'+self.tr2(
+                    'Asetusvaroituksia: tarkista tekniset tiedot.',
+                    'Setting warnings: check technical details.'))
         self.technical.setEnabled(True)
         if report["status"] == "blocked":
             self.status.setText(identity+"\n"+self.tr2("Palautus estetty – ei hyväksyttyä kirjoitussuunnitelmaa: ","Restore blocked – no approved write plan: ")+report["reason"])
@@ -412,6 +421,18 @@ class RestoreDialog(QDialog):
             self.status.setText(self.status.text()+"\n"+self.tr2("Tunnettujen asetusten erot: ","Known setting differences: ")+str(count))
         self.populate_fields()
         return True
+
+    def coverage_text(self,excluded_ids):
+        records=(self.target or {}).get('records',{})
+        accepted={int(k) for k,r in records.items() if r['status']=='accepted'}
+        rejected={int(k) for k,r in records.items() if r['status']=='rejected'}
+        excluded=set(excluded_ids)
+        return '\n'.join((
+            self.tr2('Havaitut ID:t: ','Observed IDs: ')+str(len(accepted)),
+            self.tr2('Palautusmoottorin kattamat ID:t: ','IDs covered by restore engine: ')+str(len(accepted-excluded)),
+            self.tr2('Muut havaitut ID:t: ','Other observed IDs: ')+str(sorted(accepted & excluded)),
+            self.tr2('Hylätyt ID:t: ','Rejected IDs: ')+str(len(rejected)),
+            self.tr2('Ei kysytty: ','Not queried: ')+str(256-len(records))))
 
     def clear_preview(self):
         self.fields = []
