@@ -237,11 +237,18 @@ class Draft:
 PARTIAL_KEYS = ('l1_room_setpoint', 'dhw_setpoint')
 
 
-def _partial_state(snapshot):
+def firmware_version_for_quick(snapshot):
+    from .backup import firmware_version
+    return (snapshot.get('profile')=='eh203-2.15-bench-v1'
+            and firmware_version(snapshot)=='2.15' and inspection_profile(snapshot)=='modern')
+
+
+def _partial_state(snapshot, *, allow_modern_quick=False):
     verify_file(snapshot, structural_only=True)
     records = snapshot['records']
     if (set(records) != {str(i) for i in range(256)} and
-            snapshot.get('profile') != OBSERVED_PROFILE):
+            snapshot.get('profile') != OBSERVED_PROFILE and
+            not (allow_modern_quick and firmware_version_for_quick(snapshot))):
         raise ValueError('Full discovery capture required for partial layout')
     if len(bytes.fromhex(records['1']['data'])) != READ_LENGTHS[1]:
         raise ValueError('Unsupported identity block length')
@@ -311,8 +318,13 @@ def _partial_draft(snapshot, values):
 
 def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False, curves=False, experimental_settings=False):
     """Validate the combined final state and group changes by wire block."""
+    if curves:
+        if not expanded or experimental_settings:
+            raise ValueError('Curve editor requires expanded curve draft')
+        from .curve_parameters import plan
+        return plan(snapshot,values,experimental_firmware=experimental_firmware)
     if experimental_settings:
-        if not expanded or curves:
+        if not expanded:
             raise ValueError('Experimental scalar editor required')
         from .experimental_parameters import plan
         return plan(snapshot, values)
@@ -388,33 +400,6 @@ def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=Fal
             steps.append((pid,tuple(current.items()),tuple(expected.items())))
             current=expected
         target=current
-    if curves:
-        if len({FIELD_MAP[key][0] for key in values})>1:
-            raise ValueError('One heating circuit per transaction')
-        for pid in (65,66):
-            data=bytearray(current[pid])
-            for key in CURVE_KEYS:
-                i,offset,width,signed,factor,_=FIELD_MAP[key]
-                if i!=pid or key not in values:
-                    continue
-                old=Decimal(int.from_bytes(data[offset:offset+width],'big',signed=signed))
-                value=Decimal(str(values[key]))
-                if not value.is_finite() or value!=value.to_integral_value():
-                    raise ValueError('Curve coordinates require whole degrees')
-                if value==old:
-                    continue
-                if not (-19<=value<=19 if signed else 15<=value<=70):
-                    raise ValueError('Curve coordinate outside validated bounds')
-                data[offset:offset+width]=int(value).to_bytes(width,'big',signed=signed)
-                changes.append((key,old,value))
-            if bytes(data)!=current[pid]:
-                candidate=dict(current)
-                candidate[pid]=bytes(data)
-                source={'records':{str(i):{'data':b.hex()} for i,b in candidate.items()}}
-                expected=propose(source,pid,current)
-                steps.append((pid,tuple(current.items()),tuple(expected.items())))
-                current=expected
-        target=current
     if experimental_firmware and (len(changes)>1 or len(steps)>1):
         raise ValueError('Unverified firmware: change only one parameter at a time')
     return Draft(identity, len(bytes.fromhex(snapshot['records']['1']['data'])),
@@ -425,16 +410,9 @@ CURVE_KEYS = tuple(k for k in FIELD_MAP if '_curve_' in k and not k.endswith('_t
 
 
 def curve_draft_preview(snapshot, pid, points, *, experimental_firmware=False):
-    from .curves import decode_curve
-    if pid not in (65,66):
-        raise ValueError('Unknown heating circuit')
-    original=decode_curve(block(snapshot,pid))
-    points=tuple(tuple(p) for p in points)
-    if original.mode!=0 or len(points)!=5 or points[0][0]!=-20 or points[-1][0]!=20:
-        raise ValueError('Five-point mode and fixed endpoints required')
-    prefix='l1' if pid==65 else 'l2'
-    values={f'{prefix}_curve_y{i+1}':y for i,(x,y) in enumerate(points)}
-    values.update({f'{prefix}_curve_x{i+1}':points[i][0] for i in (1,2,3)})
+    from .curve_parameters import active_curve,point_values
+    original=active_curve(snapshot,pid)
+    values=point_values(original,pid,points)
     return draft_preview(snapshot,values,expanded=True,curves=True,experimental_firmware=experimental_firmware)
 
 
@@ -457,9 +435,10 @@ def draft_write_policy(approved):
         return 'experimental_settings'
     if approved.experimental_firmware:
         return 'experimental_firmware'
-    if approved.expanded and keys and (
-            (approved.curves and keys <= set(CURVE_KEYS)) or
-            (not approved.curves and keys <= ROUTINE_KEYS)):
+    if approved.curves:
+        from .curve_parameters import production_curve
+        return 'routine' if production_curve(approved) else 'isolated'
+    if approved.expanded and keys and keys <= ROUTINE_KEYS:
         return 'routine'
     return 'isolated'
 
@@ -479,7 +458,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     # The shared scalar editor already discovered the accepted IDs. Re-read
     # those fresh on the same identity; never reuse old parameter values.
     capture_options = ({'observed': (dict(approved.partial_layout),approved.identity)}
-                       if approved.experimental_settings else
+                       if approved.experimental_settings or (approved.curves and approved.partial_layout) else
                        {'quick': not approved.experimental_firmware})
     acquire(ser, safety_path, 0.25 if capture_delay is None else capture_delay,
             progress=progress or (lambda *_: None), **capture_options)

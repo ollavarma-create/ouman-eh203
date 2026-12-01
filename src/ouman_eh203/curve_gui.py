@@ -103,10 +103,11 @@ class CurvePlot(QWidget):
 
 class CurveEditor(QDialog):
     """Local draft only; no transport or write operations."""
-    def __init__(self, curve, outdoor, fi, parent=None, *, writable=False):
+    def __init__(self, curve, outdoor, fi, parent=None, *, writable=False, experimental=False):
         super().__init__(parent)
         self.original, self.fi = curve, fi
         self.writable = writable
+        self.experimental = experimental
         self.setWindowTitle("Säätökäyrän luonnos" if fi else "Heating curve draft")
         self.resize(650, 550)
         layout = QVBoxLayout(self)
@@ -170,9 +171,9 @@ class CurveEditor(QDialog):
         self.within_test_bounds = valid and descending and all(15<=y<=70 for x,y in points)
         self.plot.bounds = (0, max(80, 10*ceil(max(y for x,y in points+self.original.active)/10)))
         stored = list(self.original.stored)
-        for i,point in zip((0,2,4) if self.original.mode==1 else range(5),points):
+        for i,point in zip((0,2,4) if self.original.mode==1 and len(stored)==5 else range(len(points)),points):
             stored[i] = point
-        self.plot.draft = HeatingCurve(self.original.mode,tuple(stored))
+        self.plot.draft = HeatingCurve(self.original.mode,tuple(stored),self.original.provisional)
         estimate = None
         if valid and self.plot.outdoor is not None:
             for (x,y),(z,w) in zip(points,points[1:]):
@@ -186,11 +187,14 @@ class CurveEditor(QDialog):
             msg += "\n" + ("Virhe: menoveden asettelualue 5–120 °C." if self.fi else "Error: supply setting range 5–120 °C.")
         if not descending:
             msg += "\n" + ("Varoitus: käyrässä on nouseva osuus." if self.fi else "Warning: curve contains a rising segment.")
-        if not self.within_test_bounds or self.original.mode != 0:
+        if not self.experimental and (not self.within_test_bounds or self.original.mode != 0):
             msg += "\n" + ("Kirjoitusrajoitus: nykyisen validoidun kirjoitusalueen ulkopuolella (5-pistetila, 15–70 °C, laskeva tai vaakasuora)." if self.fi else "Write restriction: outside current validated write envelope (five-point mode, 15–70 °C, non-increasing).")
         if estimate is not None:
             msg += (" Arvio: " if self.fi else " Estimate: ")+f"{estimate:.1f} °C"
-        self.apply_button.setEnabled(self.writable and self.original.mode==0 and self.within_test_bounds and points!=self.original.active)
+        if self.experimental:
+            msg += '\n' + ('Kokeellinen käyrä: tarkista LCD ja toiminta.' if self.fi else 'Experimental curve: check LCD and operation.')
+        allowed = valid if self.experimental else self.original.mode==0 and self.within_test_bounds
+        self.apply_button.setEnabled(self.writable and allowed and points!=self.original.active)
         self.info.setText(msg)
         self.plot.update()
 
