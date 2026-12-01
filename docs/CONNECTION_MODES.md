@@ -66,8 +66,7 @@ or identity changes, the operation stops and the next editor read performs
 full discovery. The Full discovery checkbox also forces a new sweep.
 Previously rejected IDs becoming available are detectable only by a new
 full sweep. The cache is scoped to the open settings dialog, not shared
-across ports or application restarts. Explicit backup and existing
-backup workflow retains its previous behavior. The restore dialog also
+across ports or application restarts. The explicit backup workflow retains its previous behavior. The restore dialog also
 reuses the observed target layout for subsequent target reads. The existing
 modern restore engine accepts full or observed captures and restores active
 three-point coordinates when source and target use the same mode. Inactive
