@@ -45,7 +45,7 @@ def confirm_write(parent,approved,lines,lang,*,mode=None):
         msg.exec()
         return 'APPLY' if msg.clickedButton() is write else None
     required='BENCH EXPERIMENTAL' if policy in ('experimental_firmware','experimental_settings') else 'BENCH'
-    if policy=='experimental_firmware':
+    if approved.experimental_firmware:
         prompt+='\n\n'+t('VAROITUS: firmwarea ei ole kirjoitustestattu. Sama lohkorakenne ei todista asetusten merkitystä.',
                            'WARNING: firmware write behavior is untested. Matching layout does not establish field semantics.')
     if policy=='experimental_settings':
