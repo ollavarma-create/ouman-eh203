@@ -29,16 +29,14 @@ operations.
   of ID 65/66 on an identified EH-203, irrespective of firmware version.
 - Firmware 1.46 is not yet physically captured; matching legacy or modern
   layouts are recognized without adding its version number.
-- Partial layouts can experimentally write L1 room temperature setpoint
-  (ID 13) or domestic hot water setpoint (ID 16), one setting at a time,
-  when the individual block has the known length and the current and
-  proposed values meet the validated limits. Check the current value
-  against the LCD before confirming. A complete capture, isolated
-  controller with loads disconnected, explicit BENCH EXPERIMENTAL
-  confirmation, fresh safety capture, observed persistent guard blocks,
-  journal and readback are required. The final discovery capture must
-  match the original ID/length layout. Other legacy fields and curves
-  are not yet authorized for writes.
+- In desktop Test controller mode, the registry-driven scalar editor
+  permits experiments with mapped non-curve fields in individually matching
+  blocks. Full discovery, exact wire encoding, isolated-device approval,
+  fresh backup, journal and readback remain required. Manual ranges and
+  dependencies are advisory warnings; supply minimum cannot exceed maximum.
+  Missing unrelated blocks do not prohibit a matching candidate. LCD and
+  functional verification are still needed; three-point curve writes are
+  a separate follow-up.
 - Restore and backup-based simulation still require the modern layout.
   Modern layouts retain their existing experimental write safeguards.
   No partial-layout write has yet been physically verified; a structural
