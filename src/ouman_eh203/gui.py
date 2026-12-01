@@ -9,7 +9,7 @@ from .backup import acquire, inspection_profile, firmware_version, firmware_warn
 from .monitoring import OperationManager
 from .dashboard import Dashboard
 from .curve_gui import CurvePage
-from PySide6.QtCore import QSettings, QThread, Signal
+from PySide6.QtCore import QSettings, QThread, Signal, QCoreApplication, QEvent
 from PySide6.QtGui import QPalette, QColor
 from PySide6.QtWidgets import (QApplication, QWidget, QMainWindow, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QComboBox, QLineEdit, QTabWidget, QFileDialog, QProgressDialog, QMessageBox, QGroupBox)
@@ -131,14 +131,25 @@ class Window(QMainWindow):
         self.port.textChanged.connect(self.sync_port_choice)
         self.live_button = QPushButton()
         self.live_button.clicked.connect(self.toggle_monitor)
-        for widget in (self.language, self.mode, self.port, self.connect_button):
+        for widget in (self.language, self.mode):
             bar.addWidget(widget)
+        bar.addStretch(1)
         self.manual_button = QPushButton('⚙')
         self.manual_button.clicked.connect(self.open_manual_settings)
         bar.addWidget(self.manual_button)
-        bar.addWidget(self.port_choices)
-        bar.addWidget(self.scan_button)
-        bar.addWidget(self.live_button)
+        connection_row = QHBoxLayout()
+        layout.addLayout(connection_row)
+        connection_row.addWidget(self.port, 1)
+        connection_row.addWidget(self.port_choices, 1)
+        connection_row.addWidget(self.scan_button)
+        connection_row.addWidget(self.connect_button)
+        connection_row.addWidget(self.live_button)
+        self.mode_banner = QLabel()
+        self.mode_banner.setWordWrap(True)
+        font = self.mode_banner.font()
+        font.setBold(True)
+        self.mode_banner.setFont(font)
+        layout.addWidget(self.mode_banner)
         self.status = QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -476,6 +487,7 @@ class Window(QMainWindow):
                   "partial": ("Keskeneräinen kaappaus", "Incomplete capture"),
                   "error": ("Virhe; mahdollinen osittainen tiedosto", "Error; partial file may exist")}
         self.backup_status.setText(labels[state][0 if fi else 1] + ": " + detail)
+        self.backup_status.setToolTip(detail)
         if state == 'verified':
             try:
                 warning = firmware_warning(firmware_version(load(detail)), fi)
@@ -598,6 +610,13 @@ class Window(QMainWindow):
         self.live_button.setText('Käynnistä valvonta' if lang == 'fi' else 'Start monitoring')
         self.live_button.setToolTip('Käynnistää jatkuvan käytönvalvonnan, ei asetusten muokkausta.' if lang == 'fi' else 'Starts continuous monitoring, not settings editing.')
         self.manual_button.setToolTip('Dokumentaatio' if lang == 'fi' else 'Documentation')
+        self.manual_button.setAccessibleName(self.manual_button.toolTip())
+        self.scan_button.setToolTip('Päivitä sarjaporttilista' if lang == 'fi' else 'Refresh serial port list')
+        self.scan_button.setAccessibleName(self.scan_button.toolTip())
+        self.port.setAccessibleName('Sarjaportti' if lang == 'fi' else 'Serial port')
+        self.port_choices.setAccessibleName('Havaitut sarjaportit' if lang == 'fi' else 'Detected serial ports')
+        self.mode.setAccessibleName('Yhteystila' if lang == 'fi' else 'Connection mode')
+        self.language.setAccessibleName('Kieli' if lang == 'fi' else 'Language')
         self.mode.setItemText(self.mode.findData("demo"), s[4])
         for physical_mode in SERIAL_MODES:
             self.mode.setItemText(self.mode.findData(physical_mode), mode_label(physical_mode, lang=="fi"))
@@ -628,6 +647,9 @@ class Window(QMainWindow):
         self.snapshot_button.setVisible(selected)
         self.snapshot_label.setVisible(selected)
         mode = self.mode.currentData()
+        self.mode_banner.setText(mode_notice(mode, fi) if mode in SERIAL_MODES else
+                                 ('SIMULAATTORI – ei fyysisiä kirjoituksia' if fi else 'SIMULATOR – no physical writes'))
+        self.accent(self.mode_banner, 'write' if mode == TEST_DEVICE else None)
         suffix = (" – TESTILAITE" if fi else " – TEST CONTROLLER") if mode == TEST_DEVICE else ""
         self.setWindowTitle(f"Ouman EH-203 Manager {__version__}" + suffix + (" *" if self.dirty() else ""))
         if self.snapshot is None:
@@ -639,6 +661,7 @@ class Window(QMainWindow):
         else:
             label = 'Simulaatio ladattu' if fi else 'Simulation loaded'
         self.snapshot_label.setText(label + (' · ' + (self.scenario_path or self.snapshot_path) if self.snapshot else ''))
+        self.snapshot_label.setToolTip(self.snapshot_label.text())
         self.snapshot_label.setStyleSheet('font-weight: bold;' if self.dirty() else '')
         self.offline.open_button.setText(('Avaa varmuuskopio tai simulaatio' if fi else 'Open backup or simulation') if selected else ('Avaa varmuuskopio' if fi else 'Open backup'))
         if selected and self.snapshot is not None:
@@ -734,7 +757,15 @@ def main():
     app.setApplicationVersion(__version__)
     window = Window()
     window.show()
-    return app.exec()
+    result = app.exec()
+    # Normal close waits for owned operations in closeEvent. Destroy the
+    # window and its children while QApplication is still alive, rather
+    # than leaving the widget tree to PySide's interpreter-exit cleanup.
+    # After exec() deferred deletions need to be dispatched explicitly.
+    window.settings.sync()
+    window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return result
 
 if __name__ == "__main__":
     sys.exit(main())

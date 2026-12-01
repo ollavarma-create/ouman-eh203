@@ -46,6 +46,10 @@ class CurvePlot(QWidget):
                 return
         QToolTip.hideText()
 
+    def trace_colors(self):
+        dark = self.palette().window().color().lightness() < 128
+        return ('#70dc9c','#ffbe72','#ff918a','#91c9ff') if dark else ('#176b37','#9a4c00','#b52d25','#165b9e')
+
     def paintEvent(self, event):
         self.hits = []
         p = QPainter(self)
@@ -77,7 +81,8 @@ class CurvePlot(QWidget):
             p.drawText(QPointF(a.x()-10,a.y()+17),str(x))
         p.drawText(5,16,"Menovesi °C" if self.fi else "Supply °C")
         p.drawText(left,self.height()-5,"Ulkolämpötila °C" if self.fi else "Outdoor °C")
-        p.setPen(QPen(QColor("#26965b"),2))
+        original_color,draft_color,supply_color,target_color = self.trace_colors()
+        p.setPen(QPen(QColor(original_color),2))
         for a,c in zip(points,points[1:]):
             p.drawLine(pos(*a),pos(*c))
         for x,y in points:
@@ -85,7 +90,7 @@ class CurvePlot(QWidget):
             self.hits.append((pos(x,y), f'{x} °C → {y} °C'))
         self.edit_hits = []
         if self.draft is not None:
-            p.setPen(QPen(QColor('#d97706'),2,Qt.PenStyle.DashLine))
+            p.setPen(QPen(QColor(draft_color),2,Qt.PenStyle.DashLine))
             for a,c in zip(self.draft.active,self.draft.active[1:]):
                 p.drawLine(pos(*a),pos(*c))
             for x,y in self.draft.active:
@@ -95,7 +100,7 @@ class CurvePlot(QWidget):
         if self.outdoor is not None:
             p.setPen(QPen(ink,1,Qt.PenStyle.DashLine))
             p.drawLine(pos(self.outdoor,lo),pos(self.outdoor,hi))
-            for value,color in ((self.supply,"#d94b42"),(self.target,"#4389dc")):
+            for value,color in ((self.supply,supply_color),(self.target,target_color)):
                 if value is not None:
                     p.setPen(QPen(QColor(color),3))
                     p.drawEllipse(pos(self.outdoor,value),5,5)
@@ -221,6 +226,7 @@ class CurvePage(QWidget):
         self.note = QLabel()
         self.note.setWordWrap(True)
         self.legend = QLabel()
+        self.legend.setWordWrap(True)
         layout.addWidget(self.legend)
         layout.addWidget(self.note)
         self.settings_button = QPushButton()
@@ -241,7 +247,6 @@ class CurvePage(QWidget):
         self.fi = lang == "fi"
         self.settings_button.setText("Lue ja muokkaa lämmityskäyriä" if self.fi else "Read and edit heating curves")
         self.help.setText("Käsikirja" if self.fi else "Manual")
-        self.legend.setText('<span style="color:#26965b">●</span> ' + ("Säätökäyrä" if self.fi else "Heating curve") + ' &nbsp; <span style="color:#d94b42">●</span> ' + ("Mitattu menovesi" if self.fi else "Measured supply") + ' &nbsp; <span style="color:#4389dc">●</span> ' + ("Laskennallinen tavoite" if self.fi else "Calculated target"))
         self.refresh()
 
     def begin(self):
@@ -258,6 +263,11 @@ class CurvePage(QWidget):
         self.refresh()
 
     def refresh(self):
+        original,_,supply,target = self.panels[0][2].trace_colors()
+        names = ('Säätökäyrä','Mitattu menovesi','Laskennallinen tavoite') if self.fi else ('Heating curve','Measured supply','Calculated target')
+        legend = ' &nbsp; '.join(f'<span style="color:{color}">●</span> {name}' for color,name in zip((original,supply,target),names))
+        if self.legend.text()!=legend:
+            self.legend.setText(legend)
         if self.connected:
             self.note.setText("Valvonta käynnissä. Pysäytä valvonta ennen käyrien muokkaamista." if self.fi else "Monitoring active. Stop monitoring before editing curves.")
         else:

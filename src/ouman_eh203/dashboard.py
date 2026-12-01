@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from pathlib import Path
 from PySide6.QtCore import QTimer, QStandardPaths, QSettings
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QGridLayout, QGroupBox, QLabel, QPushButton, QMessageBox
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QGridLayout, QGroupBox, QLabel, QPushButton, QMessageBox, QScrollArea
 from .manuals import ManualManager
 from .monitoring import ACTIVE_KEYS
 from .manual_gui import ManualViewer
@@ -48,8 +48,12 @@ class Dashboard(QWidget):
         self.snapshot = False
         self.groups, self.rows = [], {}
         layout = QVBoxLayout(self)
-        grid = QGridLayout()
-        layout.addLayout(grid)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        layout.addWidget(scroll, 1)
+        content = QWidget()
+        scroll.setWidget(content)
+        grid = QGridLayout(content)
         for i, pos in enumerate(((0,0,1,2),(1,0,1,1),(1,1,1,1),(2,0,1,2),(3,0,1,2))):
             group = QGroupBox()
             self.groups.append(group)
@@ -64,7 +68,10 @@ class Dashboard(QWidget):
             font.setBold(True)
             value.setFont(font)
             help_button = QPushButton("?")
-            help_button.setFixedWidth(30)
+            name.setWordWrap(True)
+            value.setWordWrap(True)
+            state.setWordWrap(True)
+            help_button.setMinimumWidth(30)
             help_button.clicked.connect(lambda checked=False, p=page: self.open_help(p))
             box.addWidget(name, row, 0)
             box.addWidget(value, row, 1)
@@ -96,6 +103,7 @@ class Dashboard(QWidget):
                 tip += self.tr2("\nMittauksen nimi voi olla muutettu säätimessä.", "\nInput may be relabelled on the controller.")
             name.setToolTip(tip)
             button.setToolTip(tip)
+            button.setAccessibleName(self.tr2('Käsikirja: ', 'Manual: ') + name.text())
         self.refresh()
 
     def begin(self, snapshot=False):
