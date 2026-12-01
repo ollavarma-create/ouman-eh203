@@ -1,7 +1,7 @@
-"""Registry-driven scalar experiments on isolated physical controllers.
+"""Registry-driven scalar planning for both physical controller modes.
 
-No production authorization, no raw-byte editor and no assumption that a
-matching layout proves field semantics. Curve coordinates/modes have their
+No raw-byte editor and no assumption that a matching layout proves field
+semantics. Production authorization is checked separately. Curve coordinates/modes have their
 own editor because of their interdependent representation.
 """
 from decimal import Decimal
@@ -38,6 +38,38 @@ def values_from_capture(snapshot):
     from .bench_parameter import _partial_state
     _, state, _ = _partial_state(snapshot)
     return available_values(state)
+
+
+def production_limits(key):
+    """Known manual ranges; preserve the existing routine DHW safety envelope."""
+    wire = limits(key)
+    if wire is None:
+        return None
+    if key == 'dhw_setpoint':
+        return Decimal(50), Decimal(65)
+    manual = PARAMETERS[key].get('manual_range')
+    if manual:
+        return max(wire[0], Decimal(str(manual[0]))), min(wire[1], Decimal(str(manual[1])))
+    return wire
+
+
+def validate_production(approved):
+    """Check changed settings only, independently of GUI state or old value pairs."""
+    from .backup import READ_LENGTHS
+    if approved.experimental_firmware or dict(approved.partial_layout) != READ_LENGTHS:
+        raise ValueError('Production controller requires the supported complete layout')
+    state = available_values(dict(approved.after))
+    for key, _, new in approved.changes:
+        bounds = production_limits(key)
+        if bounds is None or not bounds[0] <= new <= bounds[1]:
+            raise ValueError('Outside production range: ' + key)
+        choices = PARAMETERS[key].get('choices')
+        if choices and new not in choices:
+            raise ValueError('Unknown production choice: ' + key)
+        for dependency, required in (PARAMETERS[key].get('dependencies') or {}).items():
+            if dependency in MAP and isinstance(required, (int,float)):
+                if state.get(dependency) != Decimal(str(required)):
+                    raise ValueError('Setting dependency not satisfied: ' + key + ' / ' + dependency)
 
 
 def warnings_for(changes, *, fi=False):
