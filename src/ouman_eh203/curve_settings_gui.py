@@ -14,6 +14,7 @@ from .curve_gui import CurveEditor, CurvePlot
 from .bench_parameter import curve_draft_preview, _apply_draft
 from .bench_parameter_gui import BenchWorker
 from .write_confirmation import confirm_write
+from .incident_gui import show_incident
 
 
 class CurveWorker(BenchWorker):
@@ -270,14 +271,24 @@ class CurveSettingsDialog(QDialog):
             sim=self.sim),self.write_done)
 
     def write_done(self,result,detail):
+        worker = self.worker
+        def report_incident():
+            show_incident(self, 'curve_write', self.status.text(),
+                          snapshot=getattr(worker, 'snapshot', None),
+                          journal_path=getattr(worker, 'journal', None),
+                          safety_path=getattr(worker, 'path', None),
+                          simulated=self.sim is not None, fi=self.fi)
         self.capture_done(result,detail)
         if result is None:
             self.status.setText(self.t('Keskeytetty. Lue nykytila ja tarkista journalointi ennen uutta kirjoitusta. ',
                                       'Interrupted. Read current state and inspect journal before another write. ')+detail)
+            report_incident()
             return
+        incident = False
         try:
             journal=load(self.worker.journal)
             if journal.get('status')=='not_applied':
+                incident = True
                 msg=self.t('Muutos ei onnistunut. Todellinen tila luettu. Muuta tarvittaessa säätimestä.',
                            'Change not applied. Actual state read. Change manually on controller if needed.')
             elif journal.get('status')=='complete':
@@ -288,6 +299,8 @@ class CurveSettingsDialog(QDialog):
         except (OSError,ValueError,KeyError,TypeError):
             msg=self.t('Nykytila luettu; tarkista journalointi.','Current state read; inspect journal.')
         self.status.setText(msg+' '+detail)
+        if incident:
+            report_incident()
 
     def finished_worker(self):
         self.worker.deleteLater()
