@@ -229,6 +229,7 @@ class Draft:
     experimental_firmware: bool = False
     curves: bool = False
     partial_layout: tuple = ()  # observed accepted IDs and lengths, never write authorization
+    experimental_settings: bool = False
 
 
 # First independent scalar candidates with existing modern physical evidence.
@@ -307,8 +308,13 @@ def _partial_draft(snapshot, values):
                  partial_layout=layout)
 
 
-def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False, curves=False):
+def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False, curves=False, experimental_settings=False):
     """Validate the combined final state and group changes by wire block."""
+    if experimental_settings:
+        if not expanded or curves:
+            raise ValueError('Experimental scalar editor required')
+        from .experimental_parameters import plan
+        return plan(snapshot, values)
     if experimental_firmware and not expanded:
         raise ValueError('Experimental firmware requires expanded editor')
     if experimental_firmware and expanded and not curves and inspection_profile(snapshot) != 'modern':
@@ -431,8 +437,9 @@ def curve_draft_preview(snapshot, pid, points, *, experimental_firmware=False):
     return draft_preview(snapshot,values,expanded=True,curves=True,experimental_firmware=experimental_firmware)
 
 
-def expanded_draft_preview(snapshot,values,*,experimental_firmware=False):
-    return draft_preview(snapshot,values,expanded=True,experimental_firmware=experimental_firmware)
+def expanded_draft_preview(snapshot,values,*,experimental_firmware=False,experimental_settings=False):
+    return draft_preview(snapshot,values,expanded=True,experimental_firmware=experimental_firmware,
+                         experimental_settings=experimental_settings)
 
 
 # Release policy is narrower than the protocol write candidate set.
@@ -445,6 +452,8 @@ ROUTINE_KEYS = frozenset(('l1_room_setpoint','dhw_setpoint',
 def draft_write_policy(approved):
     """Classify the *whole* proposed transaction, never just the selected row."""
     keys={key for key,_,_ in approved.changes}
+    if approved.experimental_settings:
+        return 'experimental_settings'
     if approved.experimental_firmware:
         return 'experimental_firmware'
     if approved.expanded and keys and (
@@ -466,11 +475,11 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     if not approved.steps:
         return None
     notify('backup', 0)
-    acquire(ser, safety_path, 0.25 if capture_delay is None else capture_delay, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
+    acquire(ser, safety_path, 0.25 if capture_delay is None else capture_delay, quick=not (approved.experimental_firmware or approved.experimental_settings), progress=progress or (lambda *_: None))
     notify('check', 0)
     safety = load(safety_path)
     values = {key: new for key, _, new in approved.changes}
-    if draft_preview(safety, values, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves) != approved or _read(ser, approved) != dict(approved.before):
+    if draft_preview(safety, values, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves, experimental_settings=approved.experimental_settings) != approved or _read(ser, approved) != dict(approved.before):
         raise ValueError('Target changed during safety backup')
     entries = [dict(id=pid, status='not_started', tx=write_frame(pid, dict(after)[pid]).hex(),
                     before={str(i): b.hex() for i,b in before},
@@ -480,6 +489,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
                    target_identity=approved.identity.hex(), safety=str(safety_path),
                    safety_sha256=safety['records_sha256'], safety_profile=safety.get('profile','full-discovery'),
                    experimental_firmware=approved.experimental_firmware,
+                   experimental_settings=approved.experimental_settings,
                    write_policy=draft_write_policy(approved), confirmation=confirmation,
                    changes=[dict(key=k, old=str(o), new=str(n)) for k,o,n in approved.changes],
                    entries=entries, status='running', persistence_verified=False)
@@ -526,7 +536,7 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
         # Fresh observed capture for display; not a synthetic or modified backup.
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
-        result = acquire(ser, post_path, 0.05 if capture_delay is None else capture_delay, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
+        result = acquire(ser, post_path, 0.05 if capture_delay is None else capture_delay, quick=not (approved.experimental_firmware or approved.experimental_settings), progress=progress or (lambda *_: None))
         if approved.partial_layout:
             _, final_state, layout = _partial_state(result)
             if layout != approved.partial_layout:
@@ -551,12 +561,16 @@ def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
         from .connection_policy import authorize_desktop_write
         authorize_desktop_write(mode, approved, confirmation)
     policy=draft_write_policy(approved)
-    allowed={'BENCH EXPERIMENTAL'} if policy=='experimental_firmware' else {'BENCH'}
-    if policy=='routine':
+    if approved.experimental_settings:
+        from .connection_policy import SERIAL_MODES
+        if mode not in SERIAL_MODES:
+            raise ValueError('Mapped settings require explicit physical controller mode')
+    allowed={'BENCH EXPERIMENTAL'} if policy in ('experimental_firmware','experimental_settings') else {'BENCH'}
+    if policy=='routine' or (approved.experimental_settings and mode=='serial'):
         allowed.add('APPLY')
     if confirmation not in allowed:
         raise ValueError('Controller confirmation required: '+ ' or '.join(sorted(allowed)))
-    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves) != approved:
+    if draft_preview(snapshot, {k: n for k, _, n in approved.changes}, expanded=approved.expanded, experimental_firmware=approved.experimental_firmware, curves=approved.curves, experimental_settings=approved.experimental_settings) != approved:
         raise ValueError('Modified preview')
     with open_serial(port) as ser:
         return _apply_draft(ser, approved, safety_path, journal_path,

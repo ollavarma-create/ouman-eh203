@@ -1,7 +1,8 @@
 """Shared desktop confirmation for a validated draft; no transport access."""
 from PySide6.QtWidgets import QMessageBox,QInputDialog
 from .bench_parameter import draft_write_policy
-from .connection_policy import TEST_DEVICE, draft_allowed
+from .connection_policy import PRODUCTION, TEST_DEVICE, draft_allowed
+from .experimental_parameters import warnings_for
 
 
 def confirm_write(parent,approved,lines,lang,*,mode=None):
@@ -29,7 +30,13 @@ def confirm_write(parent,approved,lines,lang,*,mode=None):
                     'A safety backup is captured before writing. The result is checked by readback.'))
     prompt='\n'.join(lines)+'\n\n'+'\n'.join(notice)
     title=t('Vahvista muutokset','Confirm changes')
-    if policy=='routine' and mode!=TEST_DEVICE:
+    if mode==PRODUCTION or (policy=='routine' and mode!=TEST_DEVICE):
+        if approved.experimental_settings:
+            warnings=warnings_for(approved.changes,fi=fi)
+            if warnings:
+                prompt+='\n\n'+'\n'.join(warnings)
+            prompt+='\n\n'+t('Tunnistettu asetus ei tarkoita, että kaikki arvot on laitetestattu. Tarkista LCD ja asennuksen vaatimukset.',
+                               'Mapped settings are not all physically write-tested. Check the LCD and installation requirements.')
         msg=QMessageBox(parent)
         msg.setWindowTitle(title)
         msg.setIcon(QMessageBox.Icon.Warning)
@@ -43,10 +50,16 @@ def confirm_write(parent,approved,lines,lang,*,mode=None):
         msg.setEscapeButton(cancel)
         msg.exec()
         return 'APPLY' if msg.clickedButton() is write else None
-    required='BENCH EXPERIMENTAL' if policy=='experimental_firmware' else 'BENCH'
-    if policy=='experimental_firmware':
+    required='BENCH EXPERIMENTAL' if policy in ('experimental_firmware','experimental_settings') else 'BENCH'
+    if approved.experimental_firmware:
         prompt+='\n\n'+t('VAROITUS: firmwarea ei ole kirjoitustestattu. Sama lohkorakenne ei todista asetusten merkitystä.',
                            'WARNING: firmware write behavior is untested. Matching layout does not establish field semantics.')
+    if policy=='experimental_settings':
+        prompt+='\n\n'+t('VAROITUS: asetusmuutos on kokeellinen. Takaisinluku ei takaa toiminnallista oikeellisuutta.',
+                           'WARNING: experimental setting change. Readback does not establish correct operation.')
+        warnings=warnings_for(approved.changes,fi=fi)
+        if warnings:
+            prompt+='\n'+'\n'.join(warnings)
     if getattr(approved, 'partial_layout', ()):
         prompt+='\n\n'+t('Tarkista nykyinen asetusarvo säätimen LCD-näytöltä ennen vahvistamista. Kentän merkitystä tässä rakenteessa ei ole varmennettu.',
                            'Compare the current setting with the controller LCD before confirming. Field semantics in this layout are unverified.')
