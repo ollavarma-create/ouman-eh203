@@ -120,9 +120,15 @@ class ConnectionPolicyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             dialog=BenchParameterDialog('test','en',mode=mode)
             dialog.directory=Path(directory)
+            self.assertTrue(dialog.full_scan.isChecked())
+            self.assertFalse(dialog.full_scan.isEnabled())
             def run_worker(worker, callback):
                 # Run the real worker synchronously; only scheduling is replaced.
                 dialog.worker=worker
+                dialog.controls()
+                if worker.approved is None:
+                    self.assertEqual(dialog.full_scan.isChecked(), worker.snapshot is None)
+                    self.assertFalse(dialog.full_scan.isEnabled())
                 worker.outcome.connect(callback)
                 try:
                     worker.run()
@@ -138,6 +144,8 @@ class ConnectionPolicyTests(unittest.TestCase):
                     dialog.read_button.click()
                 self.assertIsNotNone(dialog.snapshot)
                 self.assertEqual(len(dialog.snapshot['records']),256)
+                self.assertFalse(dialog.full_scan.isChecked())
+                self.assertTrue(dialog.full_scan.isEnabled())
                 self.assertEqual(set(dialog.original),set(KEYS))
                 self.assertEqual(len(KEYS),69)
                 self.assertEqual(dialog.original['pump_summer_threshold'],25)
