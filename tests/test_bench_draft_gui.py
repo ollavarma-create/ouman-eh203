@@ -43,7 +43,8 @@ class BenchDraftGuiTests(unittest.TestCase):
 
     def test_expanded_circuit_labels_and_independent_draft(self):
         from ouman_eh203.backup import load
-        from ouman_eh203.bench_parameter import EDITOR_KEYS, FIELD_MAP
+        from ouman_eh203.bench_parameter import FIELD_MAP
+        from ouman_eh203.experimental_parameters import KEYS
         from ouman_eh203.bench_parameter_gui import BenchParameterDialog
         app = QApplication.instance() or QApplication([])
         dialog = BenchParameterDialog('/dev/test', 'fi', mode='bench')
@@ -52,7 +53,7 @@ class BenchDraftGuiTests(unittest.TestCase):
             dialog.set_snapshot(snapshot)
             self.assertEqual(dialog.table.rowCount(), len(FIELD_MAP))
             self.assertEqual(len(FIELD_MAP), 87)
-            self.assertEqual(sum(not dialog.table.isRowHidden(i) for i in range(87)), len(EDITOR_KEYS))
+            self.assertEqual(sum(not dialog.table.isRowHidden(i) for i in range(87)), len(KEYS))
             for key, circuit in (('l1_supply_min', 'L1'), ('l2_supply_min', 'L2'),
                                  ('dhw_setpoint', 'LV')):
                 row = dialog.keys.index(key)
