@@ -15,6 +15,8 @@ from .metadata import PARAMETERS
 from .transport import open_serial
 from .write_confirmation import confirm_write
 from .incident_gui import show_incident
+from .connection_policy import PRODUCTION, SERIAL_MODES, mode_notice, production_profile, draft_allowed
+from .bench_parameter import ROUTINE_KEYS
 
 
 class BenchWorker(QThread):
@@ -22,11 +24,12 @@ class BenchWorker(QThread):
     progress = Signal(int, int)
     phase = Signal(str, int)
 
-    def __init__(self, port, path, parent, snapshot=None, approved=None, journal=None, confirmation=None):
+    def __init__(self, port, path, parent, snapshot=None, approved=None, journal=None, confirmation=None, *, mode=PRODUCTION):
         super().__init__(parent)
         self.port, self.path = port, path
         self.snapshot, self.approved, self.journal = snapshot, approved, journal
         self.confirmation = confirmation
+        self.mode = mode
 
     def run(self):
         try:
@@ -39,15 +42,18 @@ class BenchWorker(QThread):
             else:
                 result = execute_draft(self.port, self.snapshot, self.approved,
                     self.path, self.journal, confirmation=self.confirmation, progress=self.progress.emit,
-                    phase=self.phase.emit)
+                    phase=self.phase.emit, mode=self.mode)
                 self.outcome.emit(result, str(self.journal))
         except Exception as exc:
             self.outcome.emit(None, str(exc) + (' | ' + str(self.journal) if self.journal else ''))
 
 
 class BenchParameterDialog(QDialog):
-    def __init__(self, port, lang, parent=None):
+    def __init__(self, port, lang, parent=None, *, mode=PRODUCTION):
         super().__init__(parent)
+        if mode not in SERIAL_MODES:
+            raise ValueError('Physical controller mode required')
+        self.mode = mode
         self.port, self.lang = port, lang
         self.worker = self.snapshot = None
         self.write_supported = False
@@ -62,6 +68,9 @@ class BenchParameterDialog(QDialog):
         self.setWindowTitle(self.t('Laitteen asetukset', 'Controller settings'))
         self.resize(940, 620)
         layout = QVBoxLayout(self)
+        notice = QLabel(mode_notice(mode, lang=='fi'))
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
         warning = QLabel(self.t('Kynä muuttaa vain paikallista luonnosta. Kirjoitus edellyttää muutosten hyväksymistä.',
                                 'Pencil edits only the local draft. Writing requires approval.'))
         warning.setWordWrap(True)
@@ -240,6 +249,9 @@ class BenchParameterDialog(QDialog):
             try:
                 experimental=self.partial_layout or firmware_version(self.snapshot)!='2.15'
                 self.approved = draft_preview(self.snapshot, self.values, experimental_firmware=experimental)
+                if self.approved.steps and not draft_allowed(self.mode, self.approved):
+                    self.approved = None
+                    raise ValueError('Write not authorized for selected connection mode')
                 self.validation.setText(self.t('Tarkistusehdot täyttyvät', 'Validation passed') +
                     f' · {len(self.approved.changes)} ' + self.t('muutosta', 'changes') +
                     f' · {len(self.approved.steps)} ' + self.t('lohkokirjoitusta', 'block writes'))
@@ -316,6 +328,9 @@ class BenchParameterDialog(QDialog):
             self.observed.update(self.original)
         else:
             self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
+        if self.mode == PRODUCTION:
+            self.original = ({key: value for key,value in self.original.items() if key in ROUTINE_KEYS}
+                             if production_profile(snapshot) else {})
         self.write_supported = bool(self.original)
         self.values = dict(self.original)
         self.refresh()
@@ -369,14 +384,16 @@ class BenchParameterDialog(QDialog):
         lines = [f'{self.label(k)}: {old} → {new} {FIELD_MAP[k][-1]}'.rstrip()
                  for k, old, new in approved.changes]
         lines.append(f"EH-203 {firmware_version(self.snapshot)} | {approved.identity.hex()}")
-        confirmation=confirm_write(self,approved,lines,self.lang)
+        if not draft_allowed(self.mode, approved):
+            return
+        confirmation=confirm_write(self,approved,lines,self.lang,mode=self.mode)
         if confirmation is None:
             return
         snapshot = self.snapshot
         self.set_snapshot(None)
         token = uuid4().hex
         self.start(BenchWorker(self.port, self.directory/(token+'-before.json'), self,
-                   snapshot, approved, self.directory/(token+'-journal.json'), confirmation), self.write_done)
+                   snapshot, approved, self.directory/(token+'-journal.json'), confirmation, mode=self.mode), self.write_done)
 
     def write_done(self, result, detail):
         worker = self.worker

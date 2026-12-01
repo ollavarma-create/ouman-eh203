@@ -15,6 +15,7 @@ from .bench_parameter import curve_draft_preview, _apply_draft
 from .bench_parameter_gui import BenchWorker
 from .write_confirmation import confirm_write
 from .incident_gui import show_incident
+from .connection_policy import PRODUCTION, mode_notice, production_profile, draft_allowed
 
 
 class CurveWorker(BenchWorker):
@@ -44,9 +45,10 @@ class CurveWorker(BenchWorker):
 
 
 class CurveSettingsDialog(QDialog):
-    def __init__(self,port,lang,parent=None,*,sim=None):
+    def __init__(self,port,lang,parent=None,*,sim=None,mode=PRODUCTION):
         super().__init__(parent)
         self.port,self.fi,self.sim=port,lang=='fi',sim
+        self.mode = 'backup' if sim is not None else mode
         self.snapshot=self.worker=self.approved=None
         self.drafts={}
         self.directory=Path(QStandardPaths.writableLocation(
@@ -57,6 +59,10 @@ class CurveSettingsDialog(QDialog):
         if sim is not None:
             notice=QLabel(self.t('Muutokset koskevat vain simulaattoria.',
                                  'Changes affect only the simulator.'))
+            notice.setWordWrap(True)
+            layout.addWidget(notice)
+        else:
+            notice=QLabel(mode_notice(self.mode,self.fi))
             notice.setWordWrap(True)
             layout.addWidget(notice)
         self.read_button=QPushButton(self.t('Lue lämmityskäyrät','Read heating curves'))
@@ -126,7 +132,10 @@ class CurveSettingsDialog(QDialog):
             plot.bounds=(0,max(80,10+max((y for c in (plot.curve,plot.draft) if c is not None
                                         for x,y in c.active),default=70)))
             plot.update()
-        if profile in ('legacy', 'raw'):
+        if self.mode == PRODUCTION and self.snapshot is not None and not production_profile(self.snapshot):
+            self.validation.setText(self.t('Tuotantolaite: firmwarelle ei ole hyväksytty käyräkirjoituksia.',
+                                           'Production controller: no approved curve writes for this firmware.'))
+        elif profile in ('legacy', 'raw'):
             self.validation.setText(self.t('Vain luku: käyrät alustavia, tarkista LCD. Kirjoitus estetty.',
                                            'Read only: curves provisional, check LCD. Writing blocked.') if profile == 'legacy' else
                                     self.t('Tuntematon käyräprofiili; kirjoitus estetty.', 'Unknown curve profile; writing blocked.'))
@@ -142,6 +151,9 @@ class CurveSettingsDialog(QDialog):
                         raise ValueError('One heating circuit per transaction')
                     pid,curve=next(iter(self.drafts.items()))
                     self.approved=curve_draft_preview(self.snapshot,pid,curve.active,experimental_firmware=experimental)
+                    if self.sim is None and self.approved.steps and not draft_allowed(self.mode,self.approved):
+                        self.approved=None
+                        raise ValueError('Write not authorized for selected connection mode')
                     self.validation.setText(self.t('Luonnos validoitu. Vihreä: alkuperäinen, oranssi: luonnos.',
                                                    'Draft validated. Green: original; orange: draft.'))
                 except (ValueError,ArithmeticError,OverflowError) as exc:
@@ -225,7 +237,7 @@ class CurveSettingsDialog(QDialog):
         original=self.plots[pid].curve
         if original is None:
             return
-        writable=all(
+        writable=(self.mode != PRODUCTION or production_profile(self.snapshot)) and all(
             plot.curve is not None and plot.curve.mode==0 and not plot.curve.provisional for plot in self.plots.values())
         if self.drafts and pid not in self.drafts:
             if not self.confirm_discard():
@@ -253,7 +265,10 @@ class CurveSettingsDialog(QDialog):
             lines.append(f'{circuit} · {label}: {old} → {new} °C')
         prompt='\n'.join(lines)+'\n'
         if self.sim is None:
-            confirmation=confirm_write(self,approved,lines,'fi' if self.fi else 'en')
+            if not draft_allowed(self.mode,approved):
+                return
+            lines.append(f'EH-203 {firmware_version(self.snapshot)} | {approved.identity.hex()}')
+            confirmation=confirm_write(self,approved,lines,'fi' if self.fi else 'en',mode=self.mode)
             if confirmation is None:
                 return
         else:
@@ -268,7 +283,7 @@ class CurveSettingsDialog(QDialog):
         token=uuid4().hex
         self.start(CurveWorker(self.port,self.directory/(token+'-before.json'),self,
             snapshot,approved,self.directory/(token+'-journal.json'),confirmation,
-            sim=self.sim),self.write_done)
+            sim=self.sim,mode=self.mode),self.write_done)
 
     def write_done(self,result,detail):
         worker = self.worker

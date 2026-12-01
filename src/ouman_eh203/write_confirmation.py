@@ -1,12 +1,15 @@
 """Shared desktop confirmation for a validated draft; no transport access."""
 from PySide6.QtWidgets import QMessageBox,QInputDialog
 from .bench_parameter import draft_write_policy
+from .connection_policy import TEST_DEVICE, draft_allowed
 
 
-def confirm_write(parent,approved,lines,lang):
+def confirm_write(parent,approved,lines,lang,*,mode=None):
     fi=lang=='fi'
     def t(a,b):
         return a if fi else b
+    if mode is not None and not draft_allowed(mode, approved):
+        return None
     policy=draft_write_policy(approved)
     keys={key for key,_,_ in approved.changes}
     notice=[t('Muutokset vaikuttavat kohdelaitteen lämmönsäätöön.','Changes affect the target controller’s heating regulation.')]
@@ -26,7 +29,7 @@ def confirm_write(parent,approved,lines,lang):
                     'A safety backup is captured before writing. The result is checked by readback.'))
     prompt='\n'.join(lines)+'\n\n'+'\n'.join(notice)
     title=t('Vahvista muutokset','Confirm changes')
-    if policy=='routine':
+    if policy=='routine' and mode!=TEST_DEVICE:
         msg=QMessageBox(parent)
         msg.setWindowTitle(title)
         msg.setIcon(QMessageBox.Icon.Warning)

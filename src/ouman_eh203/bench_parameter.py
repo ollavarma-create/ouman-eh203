@@ -546,7 +546,10 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
 
 
 def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
-                  confirmation, progress=None, phase=None):
+                  confirmation, progress=None, phase=None, mode=None):
+    if mode is not None:
+        from .connection_policy import authorize_desktop_write
+        authorize_desktop_write(mode, approved, confirmation)
     policy=draft_write_policy(approved)
     allowed={'BENCH EXPERIMENTAL'} if policy=='experimental_firmware' else {'BENCH'}
     if policy=='routine':

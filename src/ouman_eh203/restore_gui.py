@@ -5,6 +5,7 @@ from .restore import (adaptive_plan as plan, execute_adaptive_simulated as execu
     execute_adaptive_bench as execute_bench, block_identity, verify_restore_capture)
 from .transport import open_serial
 from .incident_gui import show_incident
+from .connection_policy import PRODUCTION, TEST_DEVICE, mode_notice
 from PySide6.QtCore import QThread, Signal, QStandardPaths
 from pathlib import Path
 from uuid import uuid4
@@ -14,9 +15,10 @@ class RestoreWorker(QThread):
     outcome = Signal(object, str)
     progress = Signal(int, int)
     restore_progress = Signal(str, int, int, int)
-    def __init__(self, port, sim, path, source=None, target=None, steps=None, parent=None):
+    def __init__(self, port, sim, path, source=None, target=None, steps=None, parent=None, *, mode=PRODUCTION):
         super().__init__(parent)
         self.port, self.sim, self.path = port, sim, path
+        self.mode = mode
         self.source, self.target, self.steps = source, target, steps
         self.cancel = Event()
         self.safety_path = None
@@ -27,6 +29,8 @@ class RestoreWorker(QThread):
             if self.steps is not None:
                 self.restore_progress.emit('check',0,len(self.steps),0)
                 if self.sim is None:
+                    if self.mode != TEST_DEVICE:
+                        raise ValueError('Physical restore requires test controller mode')
                     current = load(self.safety_path)
                     verify_restore_capture(current)
                     if current != self.target or plan(self.source,current,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved) != self.steps:
@@ -50,10 +54,11 @@ from .restore_preview import adaptive_preview as preview
 from .metadata import PARAMETERS
 
 class RestoreDialog(QDialog):
-    def __init__(self, source, lang, parent=None, *, port='', sim=None):
+    def __init__(self, source, lang, parent=None, *, port='', sim=None, mode=PRODUCTION):
         super().__init__(parent)
         self.source = source
         self.port, self.sim = port, sim
+        self.mode = 'backup' if sim is not None else mode
         self.worker = None
         self.processing_capture = False
         self.target = None
@@ -68,6 +73,9 @@ class RestoreDialog(QDialog):
         self.setWindowTitle(self.tr2("Palautussuunnitelma","Restore preview"))
         self.resize(850,600)
         layout = QVBoxLayout(self)
+        notice = QLabel(mode_notice(self.mode,lang=='fi'))
+        notice.setWordWrap(True)
+        layout.addWidget(notice)
         self.source_button = QPushButton(self.tr2('Valitse palautettava varmuuskopio (lähde)','Choose backup to restore (source)'))
         self.source_button.clicked.connect(self.select_source)
         layout.addWidget(self.source_button)
@@ -199,7 +207,7 @@ class RestoreDialog(QDialog):
         idle = self.worker is None and not self.processing_capture
         self.source_button.setEnabled(idle)
         self.choose.setEnabled(idle and self.source is not None)
-        self.apply_button.setEnabled(idle and bool(self.approved_steps))
+        self.apply_button.setEnabled(idle and bool(self.approved_steps) and self.mode != PRODUCTION)
         self.close_button.setEnabled(idle)
 
     def capture_done(self, result, detail):
@@ -218,6 +226,10 @@ class RestoreDialog(QDialog):
                 report = preview(self.source,result)
                 if report["status"] == "preview_only" and report["steps"]:
                     self.approved_steps = plan(self.source,result,allow_device_mismatch=True,allow_firmware_mismatch=self.firmware_approved)
+                    if self.mode == PRODUCTION:
+                        self.status.setText(self.status.text()+'\n'+self.tr2(
+                            'Tuotantolaite: palautus vain esikatseluna; kirjoitusta ei ole hyväksytty.',
+                            'Production controller: restore preview only; writing has not been approved.'))
         except (OSError,ValueError,KeyError,TypeError,AttributeError,IndexError) as exc:
             self.approved_steps = None
             self.status.setText(self.tr2("Suunnitelma hylätty: ","Preview rejected: ")+str(exc))
@@ -226,17 +238,20 @@ class RestoreDialog(QDialog):
             self.refresh_actions()
 
     def apply_restore(self):
-        if self.worker is not None or self.processing_capture or not self.approved_steps:
+        if self.mode == PRODUCTION or self.worker is not None or self.processing_capture or not self.approved_steps:
             return
         confirmation = None
         if self.sim is None:
-            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),self.tr2('Palautus voi muuttaa useita asetuksia ja lähtöjen toimintaa. Varmista turvallinen käyttötila: eristetty kohdelaite, kuormat irrotettu. Vahvista kirjoittamalla BENCH.','Restore can change multiple settings and output operation. Ensure a safe state: isolated target controller, loads disconnected. Type BENCH to confirm.'))
+            identity = block_identity(self.target)
+            target_info = f'EH-203 {identity[8]//100}.{identity[8]%100:02d} | {identity.hex()} | {self.port}\n\n'
+            confirmation, ok = QInputDialog.getText(self,self.windowTitle(),target_info+self.tr2('Palautus voi muuttaa useita asetuksia ja lähtöjen toimintaa. Varmista turvallinen käyttötila: eristetty kohdelaite, kuormat irrotettu. Vahvista kirjoittamalla BENCH.','Restore can change multiple settings and output operation. Ensure a safe state: isolated target controller, loads disconnected. Type BENCH to confirm.'))
             if not ok or confirmation != 'BENCH':
                 return
         elif QMessageBox.question(self,self.windowTitle(),self.tr2("Palautetaanko asetukset simulaattoriin?","Restore settings to simulator?"),QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
             return
         steps,self.approved_steps = self.approved_steps,None
         worker = RestoreWorker(self.port,self.sim,self.directory/(uuid4().hex+"-journal.json"),self.source,self.target,steps,self)
+        worker.mode = self.mode
         worker.safety_path = self.safety_path
         worker.bench_confirmation = confirmation
         worker.firmware_approved = self.firmware_approved
@@ -343,7 +358,7 @@ class RestoreDialog(QDialog):
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
                 self.status.setText(self.tr2("Peruutettu","Cancelled"))
                 return False
-        if report['compatible'] and report['experimental']:
+        if report['compatible'] and report['experimental'] and self.mode != PRODUCTION:
             warning = self.tr2(
                 'Rakenteet vastaavat samaa protokollaprofiilia. Firmwarea ei ole kattavasti testattu; toiminta voi olla epävakaata. Palautus vain eristetyllä kohdelaitteella. Jatketaanko suunnitteluun?',
                 'Structures match a common protocol profile. Firmware has not been fully tested; operation may be unstable. Restore only on an isolated target controller. Continue preview?')
@@ -352,6 +367,9 @@ class RestoreDialog(QDialog):
                 QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:
                 self.status.setText(self.tr2('Peruutettu','Cancelled'))
                 return False
+            self.firmware_approved = True
+        if report['compatible'] and report['experimental'] and self.mode == PRODUCTION:
+            # Permit analysis only, never transmission; apply and worker are guarded.
             self.firmware_approved = True
         if report["device_mismatch"] and report["compatible"]:
             if QMessageBox.question(self,self.windowTitle(),self.tr2(

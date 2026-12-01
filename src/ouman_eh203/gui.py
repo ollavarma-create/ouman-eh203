@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QMainWindow, QVBoxLayout,
 from .protocol import request, classify
 from .transport import open_serial, exchange
 from .simulator import SimulatedSerial
+from .connection_policy import SERIAL_MODES, TEST_DEVICE, mode_label, mode_notice
 
 STRINGS = {
     "en": ("Monitoring", "Configuration", "Probe connection", "Monitoring stopped",
@@ -104,7 +105,8 @@ class Window(QMainWindow):
         self.language.addItems(["en", "fi"])
         self.language.setCurrentText(self.settings.value("language", "en"))
         self.mode = QComboBox()
-        self.mode.addItem("Serial port", "serial")
+        self.mode.addItem(mode_label("serial"), "serial")
+        self.mode.addItem(mode_label(TEST_DEVICE), TEST_DEVICE)
         self.mode.addItem("Default simulator", "demo")
         self.mode.addItem("Backup simulator", "backup")
         self.snapshot = None
@@ -304,10 +306,10 @@ class Window(QMainWindow):
         from PySide6.QtWidgets import QMessageBox
         from .restore_gui import RestoreDialog
         mode = self.mode.currentData()
-        if mode == "demo" or (mode == "serial" and not self.port.text().strip()) or (mode == "backup" and self.snapshot is None):
+        if mode == "demo" or (mode in SERIAL_MODES and not self.port.text().strip()) or (mode == "backup" and self.snapshot is None):
             QMessageBox.information(self,self.windowTitle(), 'Valitse sarjaportti tai lataa simulaattorin varmuuskopio.' if self.language.currentText()=='fi' else 'Select serial port or load a simulator backup.')
             return
-        dialog = RestoreDialog(None,self.language.currentText(),self,port=self.port.text().strip(),sim=self.snapshot_sim if mode == "backup" else None)
+        dialog = RestoreDialog(None,self.language.currentText(),self,port=self.port.text().strip(),sim=self.snapshot_sim if mode == "backup" else None, mode=mode)
         dialog.exec()
         dialog.deleteLater()
         self.reset_status()
@@ -317,21 +319,22 @@ class Window(QMainWindow):
             return
         from .curve_settings_gui import CurveSettingsDialog
         mode = self.mode.currentData()
-        if mode not in ("serial","backup") or (mode == "serial" and not self.port.text().strip()) or (mode == "backup" and self.snapshot is None):
+        if mode not in (*SERIAL_MODES,"backup") or (mode in SERIAL_MODES and not self.port.text().strip()) or (mode == "backup" and self.snapshot is None):
             return
         dialog=CurveSettingsDialog(self.port.text().strip(),self.language.currentText(),self,
-                                   sim=self.snapshot_sim if mode == "backup" else None)
+                                   sim=self.snapshot_sim if mode == "backup" else None, mode=mode)
         dialog.exec()
         dialog.deleteLater()
         self.reset_status()
 
     def open_bench_editor(self):
-        if (self.mode.currentData() != "serial" or self.session is not None or
+        if (self.mode.currentData() not in SERIAL_MODES or self.session is not None or
                 self.worker is not None or self.backup_worker is not None or
                 not self.port.text().strip()):
             return
         from .bench_parameter_gui import BenchParameterDialog
-        dialog = BenchParameterDialog(self.port.text().strip(), self.language.currentText(), self)
+        dialog = BenchParameterDialog(self.port.text().strip(), self.language.currentText(), self,
+                                      mode=self.mode.currentData())
         dialog.exec()
         dialog.deleteLater()
         self.reset_status()
@@ -371,11 +374,11 @@ class Window(QMainWindow):
         elif self.worker is not None or self.backup_worker is not None:
             text = 'Toiminto käynnissä. Odota sen päättymistä.' if fi else 'An operation is in progress. Wait for it to finish.'
             role = None
-        elif mode == "serial" and self.port.text().strip():
+        elif mode in SERIAL_MODES and self.port.text().strip():
             text = ('Valvonta pysäytetty. Asetustoiminnot avaavat sarjaportin automaattisesti; valvontaa ei tarvitse käynnistää.' if fi else
                     'Monitoring stopped. Settings operations open the serial port automatically; no need to start monitoring.')
             role = 'success'
-        elif mode == "serial":
+        elif mode in SERIAL_MODES:
             text = 'Valitse sarjaportti ensin.' if fi else 'Select a serial port first.'
             role = None
         elif mode == "backup":
@@ -386,13 +389,17 @@ class Window(QMainWindow):
             text = ('Esittelysimulaattori: asetusten muokkaus vaatii varmuuskopion.' if fi else
                     'Demo simulator: editing settings requires a backup.')
             role = None
+        if mode in SERIAL_MODES:
+            text += "\n" + mode_notice(mode, fi)
+            if mode == TEST_DEVICE:
+                role = "write"
         self.config.setText(text)
         self.accent(self.config, role)
 
     def backup_enabled(self):
         idle = self.session is None and self.worker is None and self.backup_worker is None
         selected = self.mode.currentData() == "backup"
-        physical = self.mode.currentData() == "serial"
+        physical = self.mode.currentData() in SERIAL_MODES
         ready = bool(self.port.text().strip()) if physical else not selected or self.snapshot is not None
         self.backup_group.setVisible(physical)
         self.write_group.setVisible(physical or selected)
@@ -516,7 +523,7 @@ class Window(QMainWindow):
             return
         if self.worker is not None or self.backup_worker is not None:
             return
-        simulated = self.mode.currentData() != "serial"
+        simulated = self.mode.currentData() not in SERIAL_MODES
         factory = self.snapshot_factory()
         if self.mode.currentData() == "backup" and factory is None:
             return
@@ -547,7 +554,7 @@ class Window(QMainWindow):
             prefix = "Varmuuskopiosimulaattori" if self.language.currentText()=="fi" else "Backup simulator"
         self.status.setToolTip(detail)
         self.status.setText(f"{prefix} · " + ("Käytönvalvonta käynnissä" if self.language.currentText() == "fi" else "Monitoring active"))
-        if self.mode.currentData() == 'serial':
+        if self.mode.currentData() in SERIAL_MODES:
             self.append_firmware_warning(detail)
         self.accent(self.status, 'success')
 
@@ -565,7 +572,7 @@ class Window(QMainWindow):
         for widget in (self.connect_button, self.mode, self.language, self.scan_button,
                        self.port_choices, self.live_button):
             widget.setEnabled(True)
-        self.port.setEnabled(self.mode.currentData() == "serial")
+        self.port.setEnabled(self.mode.currentData() in SERIAL_MODES)
         fi = self.language.currentText() == "fi"
         self.live_button.setText("Käynnistä valvonta" if fi else "Start monitoring")
         self.monitor.end()
@@ -592,7 +599,8 @@ class Window(QMainWindow):
         self.live_button.setToolTip('Käynnistää jatkuvan käytönvalvonnan, ei asetusten muokkausta.' if lang == 'fi' else 'Starts continuous monitoring, not settings editing.')
         self.manual_button.setToolTip('Dokumentaatio' if lang == 'fi' else 'Documentation')
         self.mode.setItemText(self.mode.findData("demo"), s[4])
-        self.mode.setItemText(self.mode.findData("serial"), s[5])
+        for physical_mode in SERIAL_MODES:
+            self.mode.setItemText(self.mode.findData(physical_mode), mode_label(physical_mode, lang=="fi"))
         self.mode.setItemText(self.mode.findData("backup"), "Simulaattori varmuuskopiosta" if lang=="fi" else "Backup simulator")
         self.snapshot_button.setText("Avaa varmuuskopio tai simulaatio" if lang=="fi" else "Open backup or simulation")
         self.monitor.translate(lang)
@@ -619,7 +627,9 @@ class Window(QMainWindow):
         fi = self.language.currentText() == 'fi'
         self.snapshot_button.setVisible(selected)
         self.snapshot_label.setVisible(selected)
-        self.setWindowTitle(f"Ouman EH-203 Manager {__version__}" + (" *" if self.dirty() else ""))
+        mode = self.mode.currentData()
+        suffix = (" – TESTILAITE" if fi else " – TEST CONTROLLER") if mode == TEST_DEVICE else ""
+        self.setWindowTitle(f"Ouman EH-203 Manager {__version__}" + suffix + (" *" if self.dirty() else ""))
         if self.snapshot is None:
             label = 'Valitse varmuuskopio tai simulaatio' if fi else 'Choose backup or simulation'
         elif self.dirty():
@@ -640,7 +650,7 @@ class Window(QMainWindow):
             self.offline.path = ''
             self.offline.populate()
         self.backup_enabled()
-        self.port.setEnabled(self.mode.currentData() == "serial" and self.worker is None and self.session is None and self.backup_worker is None)
+        self.port.setEnabled(self.mode.currentData() in SERIAL_MODES and self.worker is None and self.session is None and self.backup_worker is None)
         self.status.setToolTip('')
         self.status.setText(STRINGS[self.language.currentText()][3])
         self.accent(self.status, None)
@@ -648,7 +658,7 @@ class Window(QMainWindow):
     def start_probe(self):
         if self.worker is not None or self.session is not None or self.backup_worker is not None:
             return
-        simulated = self.mode.currentData() != "serial"
+        simulated = self.mode.currentData() not in SERIAL_MODES
         factory = self.snapshot_factory()
         if self.mode.currentData() == "backup" and factory is None:
             return
@@ -676,7 +686,7 @@ class Window(QMainWindow):
             prefix = "Varmuuskopiosimulaattori" if fi else "Backup simulator"
         label = ("Testi onnistui" if fi else "Probe succeeded") if ok else ("Virhe" if fi else "Error")
         self.status.setText(f"{prefix}: {label}: {detail}")
-        if ok and self.mode.currentData() == 'serial':
+        if ok and self.mode.currentData() in SERIAL_MODES:
             self.append_firmware_warning(detail)
         self.accent(self.status, 'success' if ok else None)
 
@@ -698,7 +708,7 @@ class Window(QMainWindow):
         self.port_choices.setEnabled(True)
         for widget in (self.connect_button, self.mode, self.language):
             widget.setEnabled(True)
-        self.port.setEnabled(self.mode.currentData() == "serial")
+        self.port.setEnabled(self.mode.currentData() in SERIAL_MODES)
         self.backup_enabled()
 
     def closeEvent(self, event):

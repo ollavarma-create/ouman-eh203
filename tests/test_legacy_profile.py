@@ -117,8 +117,8 @@ class LegacyProfileTests(unittest.TestCase):
         from ouman_eh203.offline_gui import OfflinePage
         app = QApplication.instance() or QApplication([])
         snapshot, _ = self.capture()
-        editor = BenchParameterDialog('COM4', 'en')
-        curves = CurveSettingsDialog('COM4', 'en')
+        editor = BenchParameterDialog('COM4', 'en', mode='bench')
+        curves = CurveSettingsDialog('COM4', 'en', mode='bench')
         offline = OfflinePage(lambda *_: None)
         try:
             editor.set_snapshot(snapshot)
