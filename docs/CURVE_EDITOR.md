@@ -1,70 +1,72 @@
-# Heating curve editor (B5)
+# Heating curve editor
 
-The Heating curves page retains live read-only visualization without a
-separate disposable draft action. All editing takes place in the dedicated
-settings dialog. Stop monitoring
-before opening Read and edit heating curves. Select a serial port or a loaded
-backup simulator. The dedicated dialog reads a fresh capture; the user can
-edit L1 or L2 numerically or drag the points. Green shows the observed curve,
-orange the local draft. Accepting a draft does not transmit anything.
+The Heating curves page retains live read-only visualization. All editing
+takes place in the dedicated settings dialog. Stop monitoring first.
+Select a production controller, isolated test controller or backup
+simulator. Green shows the observed curve, orange the local draft.
+Accepting a draft does not transmit anything.
 
-The shared draft transaction uses the restore validator for ID65/66:
-five-point mode on both circuits, fixed -20/+20 °C endpoints, increasing X,
-non-increasing Y, integer degrees and the existing 15–70 °C bench envelope.
-One circuit per transaction. Preserve unknown bytes and verify ID12/14
-mirror updates. Three-point curves may be viewed or explored as drafts;
-changing curve type or writing three-point curves is not authorized here.
+## Active curve detection and editing
 
-A fresh safety backup, stale-state/identity checks, journal, readback of all
-monitored blocks and final observed capture are required. No automatic retry.
-An acknowledged but unchanged write is reported as not applied. Uncertain
-or unexpected readback interrupts the operation.
+- ID65 (L1) / ID66 (L2), 31 bytes: mode 0 is five-point, mode 1
+  is three-point. Five-point coordinates use Y offsets 1–5 and X
+  offsets 6–8; endpoints are fixed at −20/+20 °C. In three-point
+  mode the outdoor coordinates are fixed at −20/0/+20 °C and
+  only Y offsets 1/3/5 are patched.
+- If neither modern curve block is available in full discovery or its
+  observed profile, IDs 12/14 first three bytes are provisional
+  three-point candidates. This covers the observed 1.43 layout.
+  A missing single modern block is not evidence of a legacy layout.
+- Each circuit is edited independently. Modern writes predict the
+  observed ID12/14 Y1/Y3/Y5 mirror; no separate mirror write is sent.
+  A mismatched initial mirror blocks the modern write.
+- No curve-type writes here. Change type on the LCD: mode is shared
+  on the tested controller and switching modes can recalculate points.
 
-Five-point curve edits on the bench-tested 2.15 profile use normal
-button confirmation, with a site-limit and functional-verification notice.
-Unverified firmware still requires an isolated target with loads disconnected.
-For firmware other than 2.15, require a complete matching discovery layout,
-one changed coordinate at a time, and explicit BENCH EXPERIMENTAL confirmation.
-Matching layout does not establish semantic or physical compatibility.
-The backup simulator uses the same guarded transaction without a physical
-port. Simulated writes are not evidence of firmware acceptance.
+## Write policy
 
-UI terms use target controller rather than bench controller where applicable.
-Connected-load functional acceptance has not been demonstrated. The
-limited alpha authorization for routine edits is not a safety certification.
-Restore firmware policy and isolation confirmation are unchanged.
+Production firmware 2.15 retains the existing physically exercised
+five-point envelope (15–70 °C, non-increasing Y). Three-point writes
+are newly proposed, not physically verified; use an isolated test
+controller. Test mode permits active points within the existing editor
+setting range 5–120 °C, integer degrees and increasing X. Rising
+segments are warned about. No prior exact transition or one-coordinate
+limit. Unknown firmware/layout requires BENCH EXPERIMENTAL confirmation;
+test mode on 2.15 requires BENCH. A modeled modern three-point write
+in the simulator is not physical validation.
+
+The shared transaction engine takes a fresh safety backup, checks
+identity/stale state, journals, checks readback and captures final state.
+Only the active curve's known bytes are patched. An acknowledged but
+unchanged write is reported as not applied; unexpected mirror changes,
+including firmware recalculation of inactive points, stop without retry.
+Physical three-point acceptance and connected-load functional acceptance
+remain unverified.
+
+## Capture optimization
+
+First read discovers 0–255. The next reads and safety/post-write captures
+reuse the observed accepted IDs and lengths, as in the scalar editor.
+Values are always fresh. A read failure invalidates the displayed snapshot
+so the next read discovers again. Explicit backup and restore workflows
+are unchanged.
 
 ## Physical acceptance
 
 1. Run the full unit suite and Qt regressions.
-2. On the isolated 2.15 target with both curves in five-point mode, stop
-   monitoring and open the Heating curves settings.
-3. Read settings, change one L1 point by a small amount inside the validated
-   envelope, accept draft, preview and confirm the change.
-4. Verify the fresh curve, LCD and journal; ensure L2 is unchanged.
-5. Repeat for L2, then check persistence after restart with a fresh capture.
-6. Verify that invalid order, ascending curves and three-point writes are
-   blocked. Test the backup simulator separately.
+2. On the isolated 2.15 controller, select three-point mode on the LCD.
+   Read the settings, change one L1 point by a small amount, confirm
+   and check LCD, readback and journal. Confirm L2 is unchanged.
+3. Repeat L2, then check persistence after restart.
+4. Repeat with five-point mode and compare the earlier behavior.
+5. On isolated 1.43, compare the provisional points with the LCD before
+   any write. Test a small change, verify readback, LCD and persistence.
+6. Report rejected or unexpected outcomes without publishing private
+   captures.
 
-Do not publish private captures. Non-2.15 physical writes and operation
-under connected loads remain unverified.
+## Previous operator acceptance, 2026-11-30
 
-## Operator acceptance, 2026-11-30
-
-Operator reported 209 tests passed and the physical curve editor working.
-Screenshots show an L1 multi-coordinate proposal and live updated curve.
-The redundant monitoring-only draft action was removed following feedback.
-Subsequent operator reports confirmed 211 and 214 passing tests, and
-screenshots show the L2 curve confirmation and risk-specific dialogs.
-The final merged baseline is PR #31. Curve-specific post-restart persistence
-is not explicitly established by these reports.
-
-## Settings capture optimization
-
-Both physical settings editors select the capture profile from the first
-ID1 response. Firmware 2.15 uses the established 72-ID profile without
-repeating ID1. Other firmware retains full 256-ID discovery for the
-experimental write policy. Profile validation remains mandatory; a mismatch
-blocks editing. Explicit full backups and write-time safety/post-write
-captures are unchanged. The physical curve editor presents risk-specific requirements at write
-confirmation instead of in the read-only view.
+Operator reported 209 tests passed and the physical five-point editor
+working. Subsequent 211 and 214 passing tests and screenshots established
+L1 and L2 GUI curve editing in the final PR #31 baseline. Curve-specific
+post-restart persistence was not explicitly established.
