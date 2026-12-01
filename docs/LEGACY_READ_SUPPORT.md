@@ -3,7 +3,9 @@
 Two complete acquisitions from the same firmware 1.43 controller had 65
 accepted and 191 rejected IDs, with matching accepted-ID lengths.
 Compared with the modern 2.15/2.16 layout, IDs 58 and 59 return two bytes
-instead of four; IDs 60–66 are rejected.
+instead of four; IDs 60–66 are rejected. A field check of the controller's
+LCD menus also confirmed that firmware 1.43 does not offer a five-point
+heating curve.
 
 ## Compatibility policy
 
@@ -18,20 +20,29 @@ operations.
 - Any version with the modern structure exposes the existing mapped fields,
   with provisional interpretation outside the tested baseline.
 - Unknown structures remain available for raw inspection and comparison.
+  The two independent experimental scalar candidates below can also be
+  shown provisionally when their individual block lengths and value ranges
+  match, irrespective of the rest of the layout.
 - Candidate three-point curves: IDs 12 and 14, first three bytes, at outdoor
   temperatures -20, 0 and +20 °C. These are provisional until LCD comparison
   confirms the layout. Live monitoring falls back after a valid rejection
   of ID 65/66 on an identified EH-203, irrespective of firmware version.
 - Firmware 1.46 is not yet physically captured; matching legacy or modern
   layouts are recognized without adding its version number.
-- Legacy layouts lack blocks required by the existing write, restore and
-  simulator engines. Those operations remain blocked by structure, not
-  the firmware version. Modern layouts can use experimental writes with the
-  existing full-discovery, one-parameter and isolated BENCH EXPERIMENTAL
-  safeguards. Restore requires two complete matching modern layouts and
-  explicit experimental confirmation outside 2.15, plus isolated BENCH
-  confirmation and existing journaling/readback controls. Do not treat
-  this as physical write acceptance for untested versions.
+- Partial layouts can experimentally write L1 room temperature setpoint
+  (ID 13) or domestic hot water setpoint (ID 16), one setting at a time,
+  when the individual block has the known length and the current and
+  proposed values meet the validated limits. Check the current value
+  against the LCD before confirming. A complete capture, isolated
+  controller with loads disconnected, explicit BENCH EXPERIMENTAL
+  confirmation, fresh safety capture, observed persistent guard blocks,
+  journal and readback are required. The final discovery capture must
+  match the original ID/length layout. Other legacy fields and curves
+  are not yet authorized for writes.
+- Restore and backup-based simulation still require the modern layout.
+  Modern layouts retain their existing experimental write safeguards.
+  No partial-layout write has yet been physically verified; a structural
+  match does not establish field semantics or physical compatibility.
 - Bad checksums, malformed responses, incomplete or modified captures remain
   rejected. A structurally verified capture is not a guarantee of
   restorability.
