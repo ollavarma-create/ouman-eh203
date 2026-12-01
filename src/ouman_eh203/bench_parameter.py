@@ -250,7 +250,7 @@ def _partial_state(snapshot):
     # Observe all available existing persistent guard blocks, even when their
     # lengths differ. Never interpret or write an unrelated unknown block.
     state = {i: bytes.fromhex(records[str(i)]['data']) for i in IDS
-             if records[str(i)]['status'] == 'accepted'}
+             if str(i) in records and records[str(i)]['status'] == 'accepted'}
     return block_identity(snapshot), state, layout
 
 
