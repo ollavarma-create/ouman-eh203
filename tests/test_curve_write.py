@@ -151,8 +151,7 @@ class CurveWriteTests(unittest.TestCase):
         for points in (
             ((-21,55),(-8,45),(0,36),(5,30),(20,20)),
             ((-20,55),(-8,45),(-8,36),(5,30),(20,20)),
-            ((-20,55),(-8,45),(0,46),(5,30),(20,20)),
-            ((-20,71),(-8,45),(0,36),(5,30),(20,20)),
+            ((-20,121),(-8,45),(0,36),(5,30),(20,20)),
             ((-20,55),(-8,45),(0,36.5),(5,30),(20,20)),
         ):
             with self.subTest(points=points),self.assertRaises(ValueError):
@@ -160,11 +159,12 @@ class CurveWriteTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             draft_preview(self.snapshot,{'l1_curve_y1':55,'l2_curve_y1':55},expanded=True,curves=True)
 
-    def test_three_point_and_mirror_mismatch_are_blocked(self):
+    def test_other_circuit_mode_does_not_block_and_mirror_mismatch_is_blocked(self):
         points=((-20,55),(-8,45),(0,36),(5,30),(20,20))
         self.sim.blocks[66]=bytes([1])+self.sim.blocks[66][1:]
-        with self.assertRaisesRegex(ValueError,'Five-point'):
-            curve_draft_preview(self.capture('three'),65,points)
+        approved=curve_draft_preview(self.capture('three'),65,points)
+        self.assertEqual([p for p,_,_ in approved.steps],[65])
+        self.assertEqual(dict(approved.before)[66],dict(approved.after)[66])
         self.sim.blocks[66]=bytes([0])+self.sim.blocks[66][1:]
         self.sim.blocks[12]=bytes([40])+self.sim.blocks[12][1:]
         with self.assertRaisesRegex(ValueError,'mirror mismatch'):
@@ -182,7 +182,7 @@ class CurveWriteTests(unittest.TestCase):
         self.assertEqual(load(self.directory/'journal.json')['status'],'not_applied')
         self.assertEqual([tx[4] for tx in self.sim.writes if tx[1]==0x82],[65])
 
-    def test_experimental_firmware_requires_full_capture_and_one_coordinate(self):
+    def test_experimental_firmware_requires_full_capture_and_allows_multiple_coordinates(self):
         identity=bytearray(self.sim.blocks[1])
         identity[8]=216
         self.sim.blocks[1]=bytes(identity)
@@ -196,8 +196,9 @@ class CurveWriteTests(unittest.TestCase):
         self.assertEqual(len(approved.steps),1)
         x,y=points[2]
         points[2]=(x,y-1)
-        with self.assertRaisesRegex(ValueError,'one parameter'):
-            curve_draft_preview(full,65,points,experimental_firmware=True)
+        approved=curve_draft_preview(full,65,points,experimental_firmware=True)
+        self.assertEqual(len(approved.changes),2)
+        self.assertEqual(len(approved.steps),1)
 
     def test_qt_draft_and_settings_preview(self):
         os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
