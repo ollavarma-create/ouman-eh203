@@ -43,3 +43,27 @@ class IncidentReportTests(unittest.TestCase):
         report = incident_report('restore', {'records': {}})
         self.assertIn('No verified capture available', report)
         self.assertNotIn('Closest observed layout', report)
+
+    def test_dialog_is_nonblocking_and_report_excludes_local_details(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.incident_gui import show_incident
+        app = QApplication.instance() or QApplication([])
+        parent = QDialog()
+        dialog = show_incident(parent, 'curve_write', 'PRIVATE_LOCAL_DETAIL',
+                               snapshot=self.capture)
+        try:
+            report = dialog.findChild(QPlainTextEdit, 'incidentReport')
+            self.assertTrue(dialog.isVisible())
+            self.assertTrue(dialog.isModal())
+            self.assertIsNotNone(report)
+            self.assertNotIn('PRIVATE_LOCAL_DETAIL', report.toPlainText())
+            self.assertIn('Firmware: 2.15', report.toPlainText())
+        finally:
+            dialog.reject()
+            parent.close()
+            app.processEvents()
