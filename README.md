@@ -6,15 +6,15 @@
 
 The project aims to extend the useful life of existing heating controllers. It uses their native RS-232 interface rather than replacing the controller or requiring a cloud service.
 
-## Status: released alpha 0.1.0a2; alpha 3 in development
+## Status: desktop alpha 0.1.0a3
 
 The first public desktop alpha (v0.1.0a1) was published on 30 November 2026. **[Download the available alpha releases](https://github.com/ollavarma-create/ouman-eh203/releases)**. Version 0.1.0a2 introduces structure-based protocol discovery and provisional legacy read support. Windows field testing on firmware 1.43 produced two complete serial captures; the updated legacy interpretation still requires LCD comparison and a new physical Windows test. Linux x86-64 AppImage and Windows x64 portable packages are built and smoke-tested in CI. See [desktop packaging and testing](docs/PACKAGING.md) for the test scope, and [third-party license review](docs/BINARY_LICENSE_AUDIT.md) for remaining distribution-related review items.
 
 Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests before packaging on 30 November 2026; later CI added packaging and TLS regressions. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
-The features below describe the **unreleased alpha 3 development branch after PR #51**, not the downloadable alpha 2. See [firmware compatibility and evidence](docs/COMPATIBILITY.md). The operator reported 284 passing tests on 1 December 2026 and 87/87 mapped settings matching after the staged 2.16→2.15 restore; measurement routing remained manual and final-operation persistence was not verified.
+The features below describe **alpha 3 (0.1.0a3)**. Check Releases for published packages; CI candidates are not releases. See [release notes](docs/RELEASE_0.1.0a3.md) and [firmware compatibility and evidence](docs/COMPATIBILITY.md). The operator reported 287 passing tests on 1 December 2026 and 87/87 mapped settings matching after the staged 2.16→2.15 restore; measurement routing remained manual and final-operation persistence was not verified.
 
-## What you can do (alpha 3 development)
+## What you can do (alpha 3)
 
 | Feature | Scope |
 | --- | --- |

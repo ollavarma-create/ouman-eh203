@@ -40,3 +40,9 @@ deletions before returning, while QApplication is alive. A subprocess
 regression checks normal close, destruction and exit status; offscreen
 tests cannot establish Wayland-specific acceptance. Repeat real startup/
 close several times, including after opening dialogs, before release.
+
+
+Operator follow-up, 2026-12-01: 287 tests passed in 32.563 seconds; the
+original shutdown crash could no longer be reproduced on the Fedora
+workstation. PR #53 was merged. This is local acceptance of the fix,
+not exhaustive cross-platform display or shutdown acceptance.

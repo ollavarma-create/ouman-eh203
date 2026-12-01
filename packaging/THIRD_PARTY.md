@@ -27,7 +27,7 @@ and applicable distribution conditions. They apply to both platform candidates.
 - PySide/Shiboken third-party notices: https://doc.qt.io/qtforpython-6.10/licenses.html
 - Python: https://www.python.org/downloads/source/
 - pySerial 3.5: https://github.com/pyserial/pyserial/tree/v3.5
-- Nuitka 2.8.10: https://github.com/Nuitka/Nuitka/tree/2.8.10
+- Nuitka 4.4 (alpha 3 build pin): https://github.com/Nuitka/Nuitka/tree/4.4
 - ICU 73.2 (observed in the Linux candidate):
   https://github.com/unicode-org/icu/tree/release-73-2
 - OpenSSL: https://www.openssl.org/source/
