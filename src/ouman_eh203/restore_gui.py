@@ -1,6 +1,6 @@
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QPushButton,QLabel,QFileDialog,
     QTableWidget,QTableWidgetItem,QAbstractItemView,QMessageBox,QCheckBox,QInputDialog,QProgressBar)
-from .backup import load, acquire, verify_file
+from .backup import load, acquire, verify_file, observed_profile
 from .restore import (adaptive_plan as plan, execute_adaptive_simulated as execute_simulated,
     execute_adaptive_bench as execute_bench, block_identity, verify_restore_capture)
 from .transport import open_serial
@@ -42,7 +42,8 @@ class RestoreWorker(QThread):
                 return
             ser = self.sim if self.sim is not None else open_serial(self.port)
             try:
-                result = acquire(ser, self.path, 0 if self.sim is not None else 0.05, progress=self.progress.emit, cancelled=self.cancel.is_set)
+                observed = observed_profile(self.target) if self.target is not None else None
+                result = acquire(ser, self.path, 0 if self.sim is not None else 0.05, progress=self.progress.emit, cancelled=self.cancel.is_set, observed=observed)
                 verify_file(result, structural_only=True)
             finally:
                 if self.sim is None:
@@ -160,7 +161,9 @@ class RestoreDialog(QDialog):
         self.approved_steps = None
         self.clear_preview()
         path = self.directory / (uuid4().hex + "-before.json")
-        self.start_worker(RestoreWorker(self.port,self.sim,path,parent=self), self.capture_done)
+        previous = self.target
+        self.target = None
+        self.start_worker(RestoreWorker(self.port,self.sim,path,target=previous,parent=self,mode=self.mode), self.capture_done)
 
     def start_worker(self, worker, callback):
         self.worker = worker
@@ -218,7 +221,8 @@ class RestoreDialog(QDialog):
         self.refresh_actions()
         try:
             if result is None:
-                self.status.setText(self.tr2("Luku epäonnistui: ","Read failed: ")+detail)
+                self.target = None
+                self.status.setText(self.tr2("Luku epäonnistui; seuraava luku tekee täyden kartoituksen: ","Read failed; the next read performs full discovery: ")+detail)
                 return
             self.target = result
             self.safety_path = detail
@@ -266,6 +270,7 @@ class RestoreDialog(QDialog):
         if isinstance(result,dict):
             self.show_result(result,detail)
         else:
+            self.target = None
             self.clear_preview()
         if result is None or (isinstance(result,dict) and result.get('not_applied_ids')):
             show_incident(self, 'restore', self.status.text(), snapshot=self.target,

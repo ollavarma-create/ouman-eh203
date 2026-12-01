@@ -1,5 +1,5 @@
 """Validated restore engine with explicit isolated bench entry point."""
-from .backup import verify_file, verify_read_profile, atomic_json
+from .backup import verify_file, verify_read_profile, atomic_json, observed_profile
 from pathlib import Path
 import json
 import os
@@ -43,8 +43,10 @@ def authorize(source_identity,target_identity,allow_device_mismatch=False,allow_
 
 def verify_restore_capture(snapshot):
     verify_read_profile(snapshot)
-    if set(snapshot['records'])!={str(i) for i in range(256)}:
-        raise ValueError('Full backup required')
+    # Full discovery and integrity-checked observed captures are both usable.
+    # A matching modern layout is still required; an arbitrary partial read
+    # or legacy snapshot cannot enter the existing restore engine.
+    observed_profile(snapshot)
 
 
 def plan(source,current,*,allow_device_mismatch=False,allow_firmware_mismatch=False,adaptive=False):

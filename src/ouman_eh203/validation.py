@@ -147,17 +147,23 @@ def propose(source, pid, before):
             raise ValueError('Unrestored measurement routing offsets: ' + ', '.join(map(str, remaining)))
         expected[pid]=bytes(modified)
     elif pid in (65,66):
-        if any(before[i][0] != 0 or block(source,i)[0] != 0 for i in (65,66)):
-            raise ValueError('Five-point mode required; use validated mode probe first')
-        ys = list(target[1:6])
-        xs = [-20]+[int.from_bytes(target[j:j+1],'big',signed=True) for j in (6,7,8)]+[20]
-        if not all(a<b for a,b in zip(xs,xs[1:])) or not all(a>=b for a,b in zip(ys,ys[1:])) or not all(15<=y<=70 for y in ys):
+        from .curves import decode_curve
+        desired_curve = decode_curve(target)
+        current_curve = decode_curve(old)
+        if desired_curve.mode != current_curve.mode:
+            raise ValueError('Curve mode differs; change on LCD or use validated mode transition')
+        ys = [y for _,y in desired_curve.active]
+        if not all(a>=b for a,b in zip(ys,ys[1:])) or not all(15<=y<=70 for y in ys):
             raise ValueError('Curve outside bench bounds')
         mirror = 12 if pid==65 else 14
         if before[mirror][:3] != bytes(old[j] for j in (1,3,5)):
             raise ValueError('Initial mirror mismatch')
-        expected[pid] = old[:1]+target[1:9]+old[9:]
-        expected[mirror] = bytes(target[j] for j in (1,3,5))+before[mirror][3:]
+        data = bytearray(old)
+        offsets = (1,3,5) if current_curve.mode==1 else range(1,9)
+        for offset in offsets:
+            data[offset] = target[offset]
+        expected[pid] = bytes(data)
+        expected[mirror] = bytes(data[j] for j in (1,3,5))+before[mirror][3:]
     else:
         modified = bytearray(old)
         for name, i, offset, width, signed, factor, unit in FIELDS:

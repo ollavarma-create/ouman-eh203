@@ -47,9 +47,9 @@ production approval. Future production profiles should encode the
 approved capabilities and relevant restrictions per firmware/layout.
 
 The scalar editor is shared across both physical modes. Modern three-point
-production support uses the same transaction engine; the isolated L2 and
-restart acceptance checks remain required before merging the expansion.
-Legacy restore remains a follow-up.
+production support uses the same transaction engine. Isolated L1/L2 LCD
+and restart acceptance was reported for firmware 2.15. Legacy restore
+remains a follow-up.
 
 ## Observed read profile
 
@@ -66,5 +66,10 @@ or identity changes, the operation stops and the next editor read performs
 full discovery. The Full discovery checkbox also forces a new sweep.
 Previously rejected IDs becoming available are detectable only by a new
 full sweep. The cache is scoped to the open settings dialog, not shared
-across ports or application restarts. Explicit backup and existing
-curve/restore workflows retain their previous behavior.
+across ports or application restarts. The explicit backup workflow retains its previous behavior. The restore dialog also
+reuses the observed target layout for subsequent target reads. The existing
+modern restore engine accepts full or observed captures and restores active
+three-point coordinates when source and target use the same mode. Inactive
+coordinate differences remain visible in the report. The previously tested
+3→5 mode transition remains unchanged; 5→3 requires LCD selection. Production
+restore remains preview-only pending policy integration and physical tests.

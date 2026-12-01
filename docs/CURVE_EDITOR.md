@@ -39,10 +39,13 @@ identity/stale state, journals, checks readback and captures final state.
 Only the active curve's known bytes are patched. An acknowledged but
 unchanged write is reported as not applied; unexpected mirror changes,
 including firmware recalculation of inactive points, stop without retry.
-L1 three-point physical readback and LCD agreement have been reported.
-L2 three-point physical acceptance, restart persistence and connected-load
-functional acceptance remain unverified. Complete isolated L2 and restart
-checks before merging the production-policy expansion.
+L1 and L2 three-point physical readback and LCD agreement were reported
+on the isolated 2.15 controller. The operator also confirmed power-cycle
+persistence. Connected-load functional acceptance remains unverified.
+The manufacturer documents automatic shape correction in the three-point
+LCD menu (manual pp. 4, 34); a serial readback may succeed even when the LCD
+subsequently requests a correction. The Manager does not replicate this
+unknown correction algorithm.
 
 ## Capture optimization
 
@@ -83,3 +86,17 @@ offset 1; other monitored setting blocks were unchanged. Inactive curve
 coordinates were unchanged. The journals mark persistence unverified.
 This evidence is not a claim of L2 testing or connected-load acceptance.
 No private raw captures are included.
+
+
+## PR #49 operator acceptance, 2026-12-01
+
+274 automated tests passed. After simulating the required sensors and
+running Starttitoiminta, L1 and L2 were active basic controllers.
+Production selection: L1 points 36/28/21 → 37/29/22 °C and L2
+38/29/22 → 37/30/21 °C; both LCD checks succeeded without correction
+prompts. The supplied journals report complete immediate readback and
+expected mirror changes. The operator separately confirmed persistence
+after power interruption; the journals themselves do not establish it.
+Earlier L2 examples (60/30/22 and 36/26/22) elicited LCD shape correction
+requests. Do not equate protocol acceptance with LCD shape validation.
+No private raw files are included.
