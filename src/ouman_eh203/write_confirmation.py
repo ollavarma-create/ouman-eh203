@@ -1,7 +1,7 @@
 """Shared desktop confirmation for a validated draft; no transport access."""
 from PySide6.QtWidgets import QMessageBox,QInputDialog
 from .bench_parameter import draft_write_policy
-from .connection_policy import TEST_DEVICE, draft_allowed
+from .connection_policy import PRODUCTION, TEST_DEVICE, draft_allowed
 from .experimental_parameters import warnings_for
 
 
@@ -30,7 +30,13 @@ def confirm_write(parent,approved,lines,lang,*,mode=None):
                     'A safety backup is captured before writing. The result is checked by readback.'))
     prompt='\n'.join(lines)+'\n\n'+'\n'.join(notice)
     title=t('Vahvista muutokset','Confirm changes')
-    if policy=='routine' and mode!=TEST_DEVICE:
+    if mode==PRODUCTION or (policy=='routine' and mode!=TEST_DEVICE):
+        if approved.experimental_settings:
+            warnings=warnings_for(approved.changes,fi=fi)
+            if warnings:
+                prompt+='\n\n'+'\n'.join(warnings)
+            prompt+='\n\n'+t('Tunnistettu asetus ei tarkoita, että kaikki arvot on laitetestattu. Tarkista LCD ja asennuksen vaatimukset.',
+                               'Mapped settings are not all physically write-tested. Check the LCD and installation requirements.')
         msg=QMessageBox(parent)
         msg.setWindowTitle(title)
         msg.setIcon(QMessageBox.Icon.Warning)
