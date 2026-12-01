@@ -1,7 +1,7 @@
 """Offline assessment only; never authorizes or executes writes."""
 from .backup import verify_file, verify_read_profile, known_fields, inspection_profile
 from .restore import compatibility, block_identity, plan
-from .restore import IDS, restore_report
+from .restore import IDS, restore_report, verify_restore_capture
 from .validation import block
 
 def preview(source, target, *, adaptive=False):
@@ -16,9 +16,7 @@ def preview(source, target, *, adaptive=False):
         report['excluded_ids'] = list(range(256))
         return report
     for snap in (source, target):
-        verify_read_profile(snap)
-        if set(snap['records']) != {str(i) for i in range(256)}:
-            raise ValueError('Full backup required')
+        verify_restore_capture(snap)
     desired = known_fields(source, read_only_profile=True)['fields']
     current = known_fields(target, read_only_profile=True)['fields']
     report['fields'] = [(key, current[key]['value'], desired[key]['value'], desired[key]['unit'])
