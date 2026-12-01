@@ -59,6 +59,7 @@ class BenchParameterDialog(QDialog):
         self.worker = self.snapshot = None
         self.write_supported = False
         self.partial_layout = False
+        self.capture_error = ''
         self.phase_text = ''
         self.original = {}
         self.observed = {}
@@ -252,6 +253,8 @@ class BenchParameterDialog(QDialog):
                 self.table.setItem(row, column, item)
         if self.snapshot is None:
             self.validation.clear()
+        elif self.capture_error:
+            self.validation.setText(self.t('Asetusten tulkinta epäonnistui: ', 'Settings interpretation failed: ') + self.capture_error)
         elif not self.write_supported:
             self.validation.setText(self.t('Firmware '+firmware_version(self.snapshot)+': vain luku; näkyvät arvot alustavia, tarkista LCD. Puuttuvat arvot eivät ole tulkittavissa.',
                 'Firmware '+firmware_version(self.snapshot)+': read only; displayed values provisional, check LCD. Missing values cannot be interpreted.'))
@@ -341,6 +344,7 @@ class BenchParameterDialog(QDialog):
             self.refresh()
 
     def set_snapshot(self, snapshot):
+        self.capture_error = ''
         self.snapshot = snapshot
         profile = inspection_profile(snapshot) if snapshot is not None else None
         self.partial_layout = profile in ('legacy', 'raw')
@@ -349,14 +353,19 @@ class BenchParameterDialog(QDialog):
         if self.mode == TEST_DEVICE and snapshot is not None:
             try:
                 self.original = values_from_capture(snapshot)
-            except (ValueError, KeyError, TypeError):
+                if not self.original:
+                    self.capture_error = self.t('Yksikään tunnistettu asetuslohko ei vastaa parametrikarttaa.',
+                                                'No recognized setting block matches the parameter map.')
+            except (ValueError, KeyError, TypeError) as exc:
                 self.original = {}
+                self.capture_error = str(exc)
             self.observed.update(self.original)
         elif self.partial_layout:
             try:
                 self.original = partial_parameter_values(snapshot)
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError) as exc:
                 self.original = {}
+                self.capture_error = str(exc)
             self.observed.update(self.original)
         else:
             self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
@@ -372,7 +381,8 @@ class BenchParameterDialog(QDialog):
         if self.worker is not None or not self.confirm_discard():
             return
         self.set_snapshot(None)
-        self.start(BenchWorker(self.port, self.directory/(uuid4().hex+'-preview.json'), self),
+        self.start(BenchWorker(self.port, self.directory/(uuid4().hex+'-preview.json'), self,
+                               mode=self.mode),
                    self.capture_done)
 
     def start(self, worker, callback):
@@ -406,6 +416,10 @@ class BenchParameterDialog(QDialog):
 
     def capture_done(self, result, detail):
         self.set_snapshot(result)
+        if self.capture_error:
+            self.status.setText(self.t('Luettu, mutta asetusten tulkinta epäonnistui: ',
+                                       'Read completed, but settings interpretation failed: ') + detail)
+            return
         self.status.setText((self.t('Luettu: ', 'Read: ') if result is not None else
                              self.t('Luku epäonnistui: ', 'Read failed: ')) + detail)
 
