@@ -163,10 +163,24 @@ class ConnectionPolicyTests(unittest.TestCase):
                     dialog.apply_button.click()
                 self.assertEqual(sim.blocks[44][8],22)
                 self.assertEqual(dialog.original['pump_summer_threshold'],22)
+                self.assertEqual(len(dialog.snapshot['records']),72)
                 self.assertFalse(dialog.dirty())
                 self.assertEqual([tx[4] for tx in sim.writes if tx[1]==0x82],[44])
                 journal,=Path(directory).glob('*-journal.json')
                 self.assertEqual(load(journal)['status'],'complete')
+                with patch.object(dialog,'start',side_effect=run_worker), \
+                     patch('ouman_eh203.bench_parameter_gui.open_serial',
+                           side_effect=lambda *a,**k: nullcontext(sim)), \
+                     patch('ouman_eh203.backup.time.sleep'):
+                    sim.writes.clear()
+                    dialog.read_button.click()
+                    self.assertEqual(len(sim.writes),72)
+                    self.assertEqual(len(dialog.original),69)
+                    dialog.full_scan.setChecked(True)
+                    sim.writes.clear()
+                    dialog.read_button.click()
+                    self.assertEqual(len(sim.writes),256)
+                    self.assertEqual(len(dialog.original),69)
             finally:
                 dialog.discard()
                 dialog.close()

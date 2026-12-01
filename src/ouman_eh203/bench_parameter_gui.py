@@ -7,7 +7,7 @@ from PySide6.QtCore import QThread, Signal, QStandardPaths
 from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QPushButton, QInputDialog, QTableWidget, QTableWidgetItem,
     QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
-from .backup import acquire, inspection_profile, inspection_fields, firmware_version, firmware_warning
+from .backup import acquire, inspection_profile, inspection_fields, firmware_version, firmware_warning, observed_profile
 from .bench_parameter import FIELD_MAP, expanded_draft_preview as draft_preview, execute_draft
 from .metadata import PARAMETERS
 from .transport import open_serial
@@ -35,7 +35,8 @@ class BenchWorker(QThread):
             if self.approved is None:
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
-                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit, settings_profile=False)
+                    observed = observed_profile(self.snapshot) if self.snapshot is not None else None
+                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit, observed=observed)
                 inspection_profile(result)
                 self.outcome.emit(result, str(self.path))
             else:
@@ -77,7 +78,14 @@ class BenchParameterDialog(QDialog):
         layout.addWidget(warning)
         self.read_button = QPushButton(self.t('Lue laitteen asetukset', 'Read controller settings'))
         self.read_button.clicked.connect(self.capture)
-        layout.addWidget(self.read_button)
+        read_row = QHBoxLayout()
+        read_row.addWidget(self.read_button, 1)
+        self.full_scan = QCheckBox(self.t('Täysi kartoitus (256 ID:tä)', 'Full discovery (256 IDs)'))
+        self.full_scan.setToolTip(self.t(
+            'Ensimmäinen luku kartoittaa kaikki ID:t. Valitse tämä, jos haluat kartoittaa laitteen uudelleen.',
+            'The first read discovers all IDs. Select this to rediscover the controller.'))
+        read_row.addWidget(self.full_scan)
+        layout.addLayout(read_row)
         filter_row = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setPlaceholderText(self.t('Hae asetuksia', 'Search settings'))
@@ -231,6 +239,7 @@ class BenchParameterDialog(QDialog):
     def controls(self):
         idle = self.worker is None
         self.read_button.setEnabled(idle)
+        self.full_scan.setEnabled(idle)
         self.close_button.setEnabled(idle)
         for key, pencil in self.pencils.items():
             pencil.setEnabled(idle and self.snapshot is not None and key in self.original and self.write_supported)
@@ -352,9 +361,11 @@ class BenchParameterDialog(QDialog):
     def capture(self):
         if self.worker is not None or not self.confirm_discard():
             return
+        previous = None if self.full_scan.isChecked() or self.capture_error else self.snapshot
+        self.full_scan.setChecked(False)
         self.set_snapshot(None)
         self.start(BenchWorker(self.port, self.directory/(uuid4().hex+'-preview.json'), self,
-                               mode=self.mode),
+                               snapshot=previous, mode=self.mode),
                    self.capture_done)
 
     def start(self, worker, callback):
@@ -393,7 +404,7 @@ class BenchParameterDialog(QDialog):
                                        'Read completed, but settings interpretation failed: ') + detail)
             return
         self.status.setText((self.t('Luettu: ', 'Read: ') if result is not None else
-                             self.t('Luku epäonnistui: ', 'Read failed: ')) + detail)
+                             self.t('Luku epäonnistui; seuraava luku tekee täyden kartoituksen: ', 'Read failed; the next read performs full discovery: ')) + detail)
 
     def commit(self):
         if self.worker is not None or self.approved is None or not self.approved.steps:

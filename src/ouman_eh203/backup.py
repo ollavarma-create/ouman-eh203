@@ -81,12 +81,50 @@ def exchange(ser, pid):
             'captured_at': utc()}
 
 
-def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=None, cancelled=None, settings_profile=False):
+OBSERVED_PROFILE = 'eh203-observed-v1'
+
+
+def observed_expectations(layout, identity):
+    """Validate a cached discovery layout, not a firmware write permission."""
+    if (not isinstance(layout, dict) or not layout or
+            any(type(k) is not int or not 0 <= k <= 255 or
+                type(v) is not int or not 1 <= v <= 253 for k,v in layout.items()) or
+            layout.get(1,0) < 9 or not isinstance(identity,bytes) or
+            len(identity)!=9 or identity[4:7]!=b'203'):
+        raise ValueError('Invalid observed read profile')
+    return layout, identity
+
+
+def observed_record_matches(rec, pid, layout, identity):
+    if rec['status'] != 'accepted':
+        return False
+    raw = bytes.fromhex(rec['data'])
+    return len(raw)==layout[pid] and (pid!=1 or raw[:9]==identity)
+
+
+def observed_profile(snapshot):
+    """Reuse a full discovery or a previously validated observed capture."""
+    verify_file(snapshot, structural_only=True)
+    records = snapshot['records']
+    if (set(records) != {str(i) for i in range(256)} and
+            snapshot.get('profile') != OBSERVED_PROFILE):
+        raise ValueError('Full discovery capture required for observed profile')
+    layout = {int(k):len(bytes.fromhex(r['data'])) for k,r in records.items()
+              if r['status']=='accepted'}
+    identity = bytes.fromhex(records['1']['data'])[:9]
+    return observed_expectations(layout, identity)
+
+
+def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=None, cancelled=None, settings_profile=False, observed=None):
     """Persist every response immediately, keeping partial failures for forensics."""
     if not 0 <= start <= end <= 255:
         raise ValueError('Invalid ID range')
     if settings_profile and (quick or (start,end)!=(0,255)):
         raise ValueError('Automatic settings profile requires the default ID range')
+    if observed is not None:
+        if quick or settings_profile or (start,end)!=(0,255):
+            raise ValueError('Observed profile cannot be combined with other capture modes')
+        layout, identity = observed_expectations(*observed)
     if Path(destination).exists():
         raise FileExistsError(f'Capture target already exists: {destination}')
     output = {'schema': SCHEMA, 'created_at': utc(), 'finished_at': None,
@@ -96,6 +134,11 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
     if quick:
         ids = QUICK_IDS
         output['profile'] = 'eh203-2.15-bench-v1'
+    if observed is not None:
+        ids = [1] + sorted(pid for pid in layout if pid != 1)
+        output.update(profile=OBSERVED_PROFILE,
+                      observed_layout={str(pid):size for pid,size in layout.items()},
+                      observed_identity=identity.hex())
     if settings_profile:
         # Read identity once; reuse that response in the persisted capture.
         ids = [1]
@@ -122,6 +165,8 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
                     # Unverified write firmware needs full discovery evidence.
                     ids.extend(i for i in range(256) if i!=1)
             atomic_json(destination, output)
+            if observed is not None and not observed_record_matches(rec,pid,layout,identity):
+                raise ValueError(f'ID {pid}: observed read profile changed or read failed; run full discovery')
             if progress is None:
                 print(f'ID {pid:3}: {rec["status"]}', flush=True)
             else:
@@ -138,6 +183,10 @@ def acquire(ser, destination, delay, start=0, end=255, quick=False, *, progress=
         output['finished_at'] = utc()
         output['complete'] = ((not settings_profile or len(ids)>1) and len(output['records']) == len(ids) and all(
             record['status'] in ('accepted', 'rejected') for record in output['records'].values()))
+        if observed is not None:
+            output['complete'] = output['complete'] and all(
+                observed_record_matches(rec,int(k),layout,identity)
+                for k,rec in output['records'].items())
         output['records_sha256'] = digest(output['records'])
         atomic_json(destination, output)
     return output
@@ -212,7 +261,22 @@ def verify_file(obj, require_full=True, *, structural_only=False):
     if require_full and [a, b] != [0, 255]:
         raise ValueError('Not a complete 0..255 capture')
     records = obj['records']
-    ids = QUICK_IDS if obj.get('profile') == 'eh203-2.15-bench-v1' else list(range(a,b+1))
+    observed = obj.get('profile') == OBSERVED_PROFILE
+    if observed:
+        if [a,b] != [0,255]:
+            raise ValueError('Invalid observed profile range')
+        try:
+            raw_layout = obj['observed_layout']
+            layout, identity = observed_expectations(
+                {int(k):v for k,v in raw_layout.items()},
+                bytes.fromhex(obj['observed_identity']))
+            if set(raw_layout) != {str(i) for i in layout}:
+                raise ValueError('Invalid observed layout keys')
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+            raise ValueError('Invalid observed read profile metadata') from exc
+        ids = sorted(layout)
+    else:
+        ids = QUICK_IDS if obj.get('profile') == 'eh203-2.15-bench-v1' else list(range(a,b+1))
     if set(records) != {str(x) for x in ids}:
         raise ValueError('Missing or extra IDs')
     if obj.get('records_sha256') != digest(records):
@@ -227,6 +291,8 @@ def verify_file(obj, require_full=True, *, structural_only=False):
         if state != rec['status'] or error is not None or rec['data'] != (
                 data.hex(' ').upper() if data is not None else None):
             raise ValueError(f'ID {pid}: response mismatch')
+        if observed and not observed_record_matches(rec,pid,layout,identity):
+            raise ValueError(f'ID {pid}: observed profile mismatch')
     if require_full and not structural_only and {int(k) for k,v in records.items() if v['status']=='accepted'} != set(QUICK_IDS):
         raise ValueError('Quick profile mismatch; run full capture')
     ident = records['1']

@@ -107,7 +107,9 @@ class ExperimentalParametersTests(unittest.TestCase):
         journal=load(self.directory/'journal.json')
         self.assertTrue(journal['experimental_settings'])
         self.assertEqual(journal['status'],'complete')
-        self.assertEqual(len(result['records']),256)
+        self.assertEqual(len(result['records']),72)
+        self.assertEqual(journal['safety_profile'],'eh203-observed-v1')
+        self.assertEqual(len(load(self.directory/'safe.json')['records']),72)
         self.assertEqual([tx[4] for tx in self.sim.writes if tx[1]==0x82],[44])
 
     def test_failed_first_write_aborts_remaining_steps(self):
