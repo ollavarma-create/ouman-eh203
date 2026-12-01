@@ -106,7 +106,7 @@ class LegacyProfileTests(unittest.TestCase):
         self.assertTrue(samples[65].provisional)
         self.assertTrue(all(tx[1] == 0x81 for tx in sim.writes))
 
-    def test_legacy_gui_disables_writes(self):
+    def test_legacy_gui_limits_writes_to_independent_candidates(self):
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
         try:
             from PySide6.QtWidgets import QApplication
@@ -123,8 +123,9 @@ class LegacyProfileTests(unittest.TestCase):
         try:
             editor.set_snapshot(snapshot)
             self.assertTrue(editor.observed)
-            self.assertFalse(editor.write_supported)
-            self.assertTrue(all(not p.isEnabled() for p in editor.pencils.values()))
+            self.assertTrue(editor.write_supported)
+            self.assertEqual({k for k,p in editor.pencils.items() if p.isEnabled()},
+                             {'l1_room_setpoint', 'dhw_setpoint'})
             self.assertFalse(editor.apply_button.isEnabled())
             curves.set_snapshot(snapshot)
             self.assertTrue(curves.plots[65].curve.provisional)

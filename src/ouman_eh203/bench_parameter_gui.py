@@ -9,7 +9,8 @@ from PySide6.QtWidgets import (QDialog, QVBoxLayout, QLabel,
     QAbstractItemView, QHeaderView, QMessageBox, QHBoxLayout, QLineEdit, QCheckBox)
 from .backup import acquire, inspection_profile, inspection_fields, firmware_version, firmware_warning
 from .bench_parameter import (EDITOR_KEYS, EXACT_EDITOR_KEYS, FIELD_MAP, editor_limits,
-    PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft)
+    PROBE_TRANSITIONS, expanded_draft_preview as draft_preview, execute_draft,
+    partial_parameter_values)
 from .metadata import PARAMETERS
 from .transport import open_serial
 from .write_confirmation import confirm_write
@@ -50,6 +51,7 @@ class BenchParameterDialog(QDialog):
         self.port, self.lang = port, lang
         self.worker = self.snapshot = None
         self.write_supported = False
+        self.partial_layout = False
         self.phase_text = ''
         self.original = {}
         self.observed = {}
@@ -187,7 +189,8 @@ class BenchParameterDialog(QDialog):
         for row,key in enumerate(self.keys):
             matches=query in (self.label(key)+' '+key).casefold()
             self.table.setRowHidden(row,not matches or
-                (self.only_editable.isChecked() and key not in EDITOR_KEYS))
+                (self.only_editable.isChecked() and key not in (
+                    self.original if self.snapshot is not None else EDITOR_KEYS)))
 
     def display_value(self,key,value):
         if value is None:
@@ -211,8 +214,8 @@ class BenchParameterDialog(QDialog):
         idle = self.worker is None
         self.read_button.setEnabled(idle)
         self.close_button.setEnabled(idle)
-        for pencil in self.pencils.values():
-            pencil.setEnabled(idle and self.snapshot is not None and self.write_supported)
+        for key, pencil in self.pencils.items():
+            pencil.setEnabled(idle and self.snapshot is not None and key in self.original and self.write_supported)
         self.discard_button.setEnabled(idle and self.dirty())
         self.apply_button.setEnabled(idle and self.approved is not None and bool(self.approved.steps))
 
@@ -235,11 +238,15 @@ class BenchParameterDialog(QDialog):
                 'Firmware '+firmware_version(self.snapshot)+': read only; displayed values provisional, check LCD. Missing values cannot be interpreted.'))
         else:
             try:
-                experimental=firmware_version(self.snapshot)!='2.15'
+                experimental=self.partial_layout or firmware_version(self.snapshot)!='2.15'
                 self.approved = draft_preview(self.snapshot, self.values, experimental_firmware=experimental)
                 self.validation.setText(self.t('Tarkistusehdot täyttyvät', 'Validation passed') +
                     f' · {len(self.approved.changes)} ' + self.t('muutosta', 'changes') +
                     f' · {len(self.approved.steps)} ' + self.t('lohkokirjoitusta', 'block writes'))
+                if self.partial_layout:
+                    self.validation.setText(self.validation.text()+'\n'+self.t(
+                        'Osittainen rakenne: vertaa asetusarvo LCD-näyttöön. Vain eristetty testilaite.',
+                        'Partial layout: compare the setting with the LCD. Isolated test controller only.'))
                 if experimental:
                     self.validation.setText(self.validation.text()+'\n'+self.t(
                         'Firmware '+firmware_version(self.snapshot)+': kirjoituskäyttäytymistä ei ole varmennettu. Vain yksi parametri kerrallaan.',
@@ -253,7 +260,7 @@ class BenchParameterDialog(QDialog):
         self.controls()
 
     def edit(self, key):
-        if self.worker is not None or self.snapshot is None or not self.write_supported or key not in EDITOR_KEYS:
+        if self.worker is not None or self.snapshot is None or not self.write_supported or key not in self.original:
             return
         factor, unit = FIELD_MAP[key][-2:]
         low, high = editor_limits(key)
@@ -298,12 +305,21 @@ class BenchParameterDialog(QDialog):
     def set_snapshot(self, snapshot):
         self.snapshot = snapshot
         profile = inspection_profile(snapshot) if snapshot is not None else None
-        self.write_supported = profile == 'modern'
+        self.partial_layout = profile in ('legacy', 'raw')
         fields = {} if snapshot is None else inspection_fields(snapshot)
         self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
-        self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
+        if self.partial_layout:
+            try:
+                self.original = partial_parameter_values(snapshot)
+            except (ValueError, KeyError, TypeError):
+                self.original = {}
+            self.observed.update(self.original)
+        else:
+            self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
+        self.write_supported = bool(self.original)
         self.values = dict(self.original)
         self.refresh()
+        self.filter_rows()
 
     def capture(self):
         if self.worker is not None or not self.confirm_discard():

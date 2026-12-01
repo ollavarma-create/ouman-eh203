@@ -4,7 +4,8 @@ from decimal import Decimal
 from pathlib import Path
 import time
 
-from .backup import acquire, verify_file, verify_read_profile, load, atomic_json, utc
+from .backup import (acquire, verify_file, verify_read_profile, load, atomic_json, utc,
+                     inspection_profile, READ_LENGTHS)
 from .metadata import PARAMETERS
 from .registry import FIELDS, QUICK_IDS
 from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror, propose
@@ -227,12 +228,91 @@ class Draft:
     expanded: bool = False
     experimental_firmware: bool = False
     curves: bool = False
+    partial_layout: tuple = ()  # observed accepted IDs and lengths, never write authorization
+
+
+# First independent scalar candidates with existing modern physical evidence.
+# Other fields (including mirror-dependent shifts) require separate analysis.
+PARTIAL_KEYS = ('l1_room_setpoint', 'dhw_setpoint')
+
+
+def _partial_state(snapshot):
+    verify_file(snapshot, structural_only=True)
+    records = snapshot['records']
+    if set(records) != {str(i) for i in range(256)}:
+        raise ValueError('Full discovery capture required for partial layout')
+    if len(bytes.fromhex(records['1']['data'])) != READ_LENGTHS[1]:
+        raise ValueError('Unsupported identity block length')
+    layout = tuple(sorted((int(k), len(bytes.fromhex(r['data'])))
+                          for k, r in records.items() if r['status'] == 'accepted'))
+    # Observe all available existing persistent guard blocks, even when their
+    # lengths differ. Never interpret or write an unrelated unknown block.
+    state = {i: bytes.fromhex(records[str(i)]['data']) for i in IDS
+             if records[str(i)]['status'] == 'accepted'}
+    return block_identity(snapshot), state, layout
+
+
+def _partial_values(state):
+    values = {}
+    for key in PARTIAL_KEYS:
+        pid, offset, width, signed, factor, _ = FIELD_MAP[key]
+        data = state.get(pid, b'')
+        if len(data) != READ_LENGTHS[pid]:
+            continue
+        raw = int.from_bytes(data[offset:offset+width], 'big', signed=signed)
+        value = Decimal(raw)*Decimal(factor)
+        lo, hi = editor_limits(key)
+        if lo <= value <= hi:
+            values[key] = value
+    return values
+
+
+def partial_parameter_values(snapshot):
+    """Provisional values; compare with LCD before an isolated experiment."""
+    _, state, _ = _partial_state(snapshot)
+    return _partial_values(state)
+
+
+def _partial_draft(snapshot, values):
+    identity, state, layout = _partial_state(snapshot)
+    available = _partial_values(state)
+    if set(values) - set(available):
+        raise ValueError('Read profile ID/length mismatch or unsupported partial-layout parameter')
+    changes = []
+    target = dict(state)
+    for key in PARTIAL_KEYS:
+        if key not in values:
+            continue
+        value = Decimal(str(values[key]))
+        lo, hi = editor_limits(key)
+        pid, offset, width, signed, factor, _ = FIELD_MAP[key]
+        if not value.is_finite() or not lo <= value <= hi:
+            raise ValueError('Outside documented/bench range: ' + key)
+        raw = value / Decimal(factor)
+        if raw != raw.to_integral_value():
+            raise ValueError('Outside parameter resolution: ' + key)
+        if value == available[key]:
+            continue
+        data = state[pid]
+        target[pid] = data[:offset]+int(raw).to_bytes(width,'big',signed=signed)+data[offset+width:]
+        changes.append((key, available[key], value))
+    if len(changes) > 1:
+        raise ValueError('Unverified layout: change only one parameter at a time')
+    steps = ()
+    if changes:
+        pid = FIELD_MAP[changes[0][0]][0]
+        steps = ((pid, tuple(state.items()), tuple(target.items())),)
+    return Draft(identity, READ_LENGTHS[1], tuple(state.items()), tuple(target.items()),
+                 tuple(changes), steps, expanded=True, experimental_firmware=True,
+                 partial_layout=layout)
 
 
 def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=False, curves=False):
     """Validate the combined final state and group changes by wire block."""
     if experimental_firmware and not expanded:
         raise ValueError('Experimental firmware requires expanded editor')
+    if experimental_firmware and expanded and not curves and inspection_profile(snapshot) != 'modern':
+        return _partial_draft(snapshot, values)
     identity, state = _state(snapshot, experimental_firmware=experimental_firmware)
     if curves and not expanded:
         raise ValueError('Curve writes require the expanded editor')
@@ -447,7 +527,12 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
         result = acquire(ser, post_path, 0.05 if capture_delay is None else capture_delay, quick=not approved.experimental_firmware, progress=progress or (lambda *_: None))
-        _, final_state = _state(result, experimental_firmware=approved.experimental_firmware)
+        if approved.partial_layout:
+            _, final_state, layout = _partial_state(result)
+            if layout != approved.partial_layout:
+                raise ValueError('Final capture layout changed; inspect journal, do not retry')
+        else:
+            _, final_state = _state(result, experimental_firmware=approved.experimental_firmware)
         if block_identity(result) != approved.identity or final_state != final_expected:
             raise ValueError('Final capture mismatch')
         journal.update(status='not_applied' if not_applied else 'complete', verification='readback_only',
