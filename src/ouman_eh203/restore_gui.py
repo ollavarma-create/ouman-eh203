@@ -53,6 +53,8 @@ class RestoreWorker(QThread):
             self.outcome.emit(None, str(exc) + (' | Journal: ' + str(self.path) if self.steps is not None else ''))
 from .restore_preview import adaptive_preview as preview
 from .metadata import PARAMETERS
+from .experimental_parameters import warnings_for, MAP
+from decimal import Decimal
 
 class RestoreDialog(QDialog):
     def __init__(self, source, lang, parent=None, *, port='', sim=None, mode=PRODUCTION):
@@ -384,6 +386,17 @@ class RestoreDialog(QDialog):
             self.tr2("Suunnitellut kirjoitusoperaatiot: ","Planned write operations: ")+str(len(report["steps"]))+"\n"+
             self.tr2("Havaitut ID:t palautusmoottorin ulkopuolella: ","Observed IDs outside restore engine: ")+str(sum(r['status']=='accepted' and int(k) in report['excluded_ids'] for k,r in (self.target or {}).get('records',{}).items()))))
         self.technical_text = self.tr2('Protokollaprofiili: ','Protocol profile: ')+report['profile']+'\n'+self.tr2("Suunnitellut kirjoitus-ID:t: ","Planned write IDs: ")+str(report["steps"])+"\n"+self.coverage_text(report["excluded_ids"])
+        if 'projected' in report:
+            projected = {key:a for key,a,b,_ in report['projected']['fields']}
+            changes = [(key,Decimal(a),Decimal(projected[key]))
+                       for key,a,b,_ in report['fields']
+                       if key in MAP and key in projected and Decimal(a)!=Decimal(projected[key])]
+            warnings = warnings_for(changes,fi=self.lang=='fi')
+            if warnings:
+                self.technical_text += '\n'+self.tr2('Asetusvaroitukset:','Setting warnings:')+'\n'+'\n'.join(warnings)
+                self.status.setText(self.status.text()+'\n'+self.tr2(
+                    'Asetusvaroituksia: tarkista tekniset tiedot.',
+                    'Setting warnings: check technical details.'))
         self.technical.setEnabled(True)
         if report["status"] == "blocked":
             self.status.setText(identity+"\n"+self.tr2("Palautus estetty – ei hyväksyttyä kirjoitussuunnitelmaa: ","Restore blocked – no approved write plan: ")+report["reason"])
