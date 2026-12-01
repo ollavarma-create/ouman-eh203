@@ -76,7 +76,7 @@ modern restore engine accepts full or observed captures and restores active
 three-point coordinates when source and target use the same mode. Inactive
 coordinate differences remain visible in the report. The previously tested
 3→5 mode transition remains unchanged; 5→3 requires LCD selection. Production restore is now enabled for the above source/target pair;
-physical acceptance of the expanded policy remains pending.
+physical 2.16→2.15 staged restore acceptance (87/87 mapped fields) was reported after PR #51; ID17 remained manual and final-operation persistence was not verified. See [compatibility evidence](COMPATIBILITY.md).
 Factory defaults are recommended for replacement controllers, not required.
 The CLI retains its earlier conservative restore policy. Invalid scalar
 blocks are left for manual review; the other blocks can be restored.

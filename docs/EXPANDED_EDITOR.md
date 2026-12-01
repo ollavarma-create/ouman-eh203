@@ -1,4 +1,8 @@
-# Controller settings editor (alpha)
+# Controller settings editor — historical alpha 2 implementation
+
+These notes describe the earlier 34-candidate editor. For the current alpha 3
+shared 69-field editor and production/test policies, see [connection modes](CONNECTION_MODES.md)
+and [user guide](USER_GUIDE.md).
 
 The Controller settings dialog now presents the 87 mapped fields, grouped
 by circuit/function, with a search and an optional software-editable filter.
