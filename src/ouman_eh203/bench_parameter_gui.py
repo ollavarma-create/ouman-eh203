@@ -16,7 +16,8 @@ from .transport import open_serial
 from .write_confirmation import confirm_write
 from .incident_gui import show_incident
 from .connection_policy import PRODUCTION, TEST_DEVICE, SERIAL_MODES, mode_notice, production_profile, draft_allowed
-from .experimental_parameters import KEYS as EXPERIMENTAL_KEYS, limits as experimental_limits, values_from_capture, warnings_for
+from .experimental_parameters import KEYS as EXPERIMENTAL_KEYS, limits as experimental_limits, production_limits, values_from_capture, warnings_for
+from .connection_policy import validate_production_draft
 from .bench_parameter import ROUTINE_KEYS
 
 
@@ -37,7 +38,7 @@ class BenchWorker(QThread):
             if self.approved is None:
                 self.phase.emit('initial_capture', 0)
                 with open_serial(self.port) as ser:
-                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit, settings_profile=self.mode!=TEST_DEVICE)
+                    result = acquire(ser, self.path, 0.05, progress=self.progress.emit, settings_profile=False)
                 inspection_profile(result)
                 self.outcome.emit(result, str(self.path))
             else:
@@ -131,12 +132,15 @@ class BenchParameterDialog(QDialog):
                 manual = PARAMETERS[key]['manual_range']
                 bounds = (f'{manual[0]}…{manual[1]} {unit}' if manual else self.t('Ei tunnettua rajaa', 'No known limits'))
                 bounds = self.t('Kokeellinen: ', 'Experimental: ') + bounds
-            elif key in EXACT_EDITOR_KEYS:
-                lo, hi = limits
-                bounds = self.t('Rajattu: ', 'Exact: ') + f'{lo} → {hi} {unit}'
             else:
                 lo, hi = limits
-                bounds = f'{lo}…{hi} {unit}'
+                meta = PARAMETERS[key]
+                if meta.get('choices'):
+                    bounds = self.t('Tunnetut valinnat', 'Known choices')
+                elif meta.get('manual_range'):
+                    bounds = f'{lo}…{hi} {unit}'
+                else:
+                    bounds = self.t('Tarkista LCD:n rajat', 'Check LCD limits')
             item = QTableWidgetItem(bounds.rstrip())
             item.setToolTip(self.manual_hint(key))
             self.table.setItem(row, 4, item)
@@ -156,7 +160,7 @@ class BenchParameterDialog(QDialog):
     def limits(self, key):
         if self.mode == TEST_DEVICE:
             return experimental_limits(key)
-        return editor_limits(key) if key in ROUTINE_KEYS else None
+        return production_limits(key)
 
     def t(self, fi, en):
         return fi if self.lang == 'fi' else en
@@ -193,9 +197,6 @@ class BenchParameterDialog(QDialog):
         page=meta.get('manual_page',{}).get(self.lang)
         if page is not None:
             hint += '\n'+self.t('Ohjekirjan sivu ', 'Manual page ')+str(page)
-        if key in EXACT_EDITOR_KEYS and self.mode != TEST_DEVICE:
-            hint += '\n'+self.t('Vain näytetty siirtymä ja varmennetut riippuvuudet.',
-                                  'Only the shown transition and validated dependencies.')
         return hint
 
     def show_manual(self,key):
@@ -210,7 +211,7 @@ class BenchParameterDialog(QDialog):
             matches=query in (self.label(key)+' '+key).casefold()
             self.table.setRowHidden(row,not matches or
                 (self.only_editable.isChecked() and key not in (
-                    self.original if self.snapshot is not None else EXPERIMENTAL_KEYS if self.mode==TEST_DEVICE else ROUTINE_KEYS)))
+                    self.original if self.snapshot is not None else EXPERIMENTAL_KEYS)))
 
     def display_value(self,key,value):
         if value is None:
@@ -262,10 +263,9 @@ class BenchParameterDialog(QDialog):
             try:
                 experimental=self.partial_layout or firmware_version(self.snapshot)!='2.15'
                 self.approved = draft_preview(self.snapshot, self.values, experimental_firmware=experimental,
-                                              experimental_settings=self.mode==TEST_DEVICE)
-                if self.approved.steps and not draft_allowed(self.mode, self.approved):
-                    self.approved = None
-                    raise ValueError('Write not authorized for selected connection mode')
+                                              experimental_settings=True)
+                if self.approved.steps and self.mode == PRODUCTION:
+                    validate_production_draft(self.approved)
                 self.validation.setText(self.t('Tarkistusehdot täyttyvät', 'Validation passed') +
                     f' · {len(self.approved.changes)} ' + self.t('muutosta', 'changes') +
                     f' · {len(self.approved.steps)} ' + self.t('lohkokirjoitusta', 'block writes'))
@@ -279,11 +279,12 @@ class BenchParameterDialog(QDialog):
                     warnings=warnings_for(self.approved.changes,fi=self.lang=='fi')
                     if warnings:
                         self.validation.setText(self.validation.text()+'\n'+'; '.join(warnings))
-                elif experimental:
-                    self.validation.setText(self.validation.text()+'\n'+self.t(
-                        'Firmware '+firmware_version(self.snapshot)+': kirjoituskäyttäytymistä ei ole varmennettu. Vain yksi parametri kerrallaan.',
-                        'Firmware '+firmware_version(self.snapshot)+': write behavior unverified. One parameter at a time only.'))
+                elif self.mode==PRODUCTION:
+                    warnings=warnings_for(self.approved.changes,fi=self.lang=='fi')
+                    if warnings:
+                        self.validation.setText(self.validation.text()+'\n'+'; '.join(warnings))
             except (ValueError, ArithmeticError, OverflowError) as exc:
+                self.approved = None
                 self.validation.setText(self.t('Tarkista luonnos tai tee estetty muutos käsin: ', 'Check draft or make the blocked change manually: ') + str(exc))
         if self.snapshot is not None:
             warning = firmware_warning(firmware_version(self.snapshot), self.lang == 'fi')
@@ -296,27 +297,11 @@ class BenchParameterDialog(QDialog):
             return
         factor, unit = FIELD_MAP[key][-2:]
         low, high = self.limits(key)
-        if self.mode == TEST_DEVICE and unit=='enum' and PARAMETERS[key].get('choices'):
+        if unit=='enum' and PARAMETERS[key].get('choices'):
             choices=sorted(set(map(Decimal,PARAMETERS[key]['choices'])) | {self.original[key]})
             labels=[self.display_value(key,v) for v in choices]
             selected,ok=QInputDialog.getItem(self,self.windowTitle(),self.label(key)+'\n'+self.manual_hint(key),
                 labels,choices.index(self.values[key]) if self.values[key] in choices else 0,False)
-            if ok:
-                self.values[key]=choices[labels.index(selected)]
-                self.refresh()
-            return
-        if unit=='enum' and key in EXACT_EDITOR_KEYS:
-            old,new=map(Decimal,PROBE_TRANSITIONS[key])
-            if self.original[key] not in (old,new):
-                self.show_manual(key)
-                return
-            choices=[self.original[key]]
-            if self.original[key]==old and new!=old:
-                choices.append(new)
-            labels=[self.display_value(key,v) for v in choices]
-            selected,ok=QInputDialog.getItem(self,self.windowTitle(),
-                self.label(key)+'\n'+self.manual_hint(key),labels,
-                choices.index(self.values[key]) if self.values[key] in choices else 0,False)
             if ok:
                 self.values[key]=choices[labels.index(selected)]
                 self.refresh()
@@ -350,7 +335,7 @@ class BenchParameterDialog(QDialog):
         self.partial_layout = profile in ('legacy', 'raw')
         fields = {} if snapshot is None else inspection_fields(snapshot)
         self.observed = {key: Decimal(field['value']) for key,field in fields.items()}
-        if self.mode == TEST_DEVICE and snapshot is not None:
+        if snapshot is not None and (self.mode == TEST_DEVICE or production_profile(snapshot)):
             try:
                 self.original = values_from_capture(snapshot)
                 if not self.original:
@@ -360,18 +345,8 @@ class BenchParameterDialog(QDialog):
                 self.original = {}
                 self.capture_error = str(exc)
             self.observed.update(self.original)
-        elif self.partial_layout:
-            try:
-                self.original = partial_parameter_values(snapshot)
-            except (ValueError, KeyError, TypeError) as exc:
-                self.original = {}
-                self.capture_error = str(exc)
-            self.observed.update(self.original)
         else:
-            self.original = {key: self.observed[key] for key in EDITOR_KEYS if key in self.observed}
-        if self.mode == PRODUCTION:
-            self.original = ({key: value for key,value in self.original.items() if key in ROUTINE_KEYS}
-                             if production_profile(snapshot) else {})
+            self.original = {}
         self.write_supported = bool(self.original)
         self.values = dict(self.original)
         self.refresh()
