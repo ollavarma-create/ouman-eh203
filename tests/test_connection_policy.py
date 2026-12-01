@@ -68,7 +68,10 @@ class ConnectionPolicyTests(unittest.TestCase):
                 production.set_snapshot(self.snapshot)
                 bench.set_snapshot(self.snapshot)
                 self.assertTrue(production.pencils['dhw_setpoint'].isEnabled())
-                self.assertFalse(production.pencils['dhw_high_alarm'].isEnabled())
+                self.assertNotIn('dhw_high_alarm', production.pencils)
+                self.assertNotIn('dhw_high_alarm', production.original)
+                row = production.keys.index('dhw_high_alarm')
+                self.assertIn('Read only', production.table.item(row, 4).text())
                 self.assertTrue(bench.pencils['dhw_high_alarm'].isEnabled())
                 restore.approved_steps=[(13,{}, {})]
                 restore.refresh_actions()
