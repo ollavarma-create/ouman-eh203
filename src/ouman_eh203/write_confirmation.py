@@ -60,7 +60,10 @@ def confirm_write(parent,approved,lines,lang,*,mode=None):
         warnings=warnings_for(approved.changes,fi=fi)
         if warnings:
             prompt+='\n'+'\n'.join(warnings)
-    if getattr(approved, 'partial_layout', ()):
+    if approved.curves and policy!='routine':
+        prompt+='\n\n'+t('Kokeellinen käyräkirjoitus: tarkista käyrä LCD:ltä ja mahdolliset automaattiset muutokset. Takaisinluku ei osoita toiminnallista oikeellisuutta.',
+                           'Experimental curve write: check the curve on the LCD and any automatic changes. Readback does not establish correct operation.')
+    if getattr(approved, 'partial_layout', ()) and (approved.experimental_firmware or approved.experimental_settings):
         prompt+='\n\n'+t('Tarkista nykyinen asetusarvo säätimen LCD-näytöltä ennen vahvistamista. Kentän merkitystä tässä rakenteessa ei ole varmennettu.',
                            'Compare the current setting with the controller LCD before confirming. Field semantics in this layout are unverified.')
     prompt+='\n\n'+t('Vain eristetty kohdelaite, kuormat irrotettu. Vahvista kirjoittamalla ',
