@@ -4,7 +4,7 @@ from .restore import compatibility, block_identity, plan
 from .restore import IDS, restore_report, verify_restore_capture
 from .validation import block
 
-def preview(source, target, *, adaptive=False):
+def preview(source, target, *, adaptive=False, mode=None):
     for snap in (source, target):
         verify_file(snap, structural_only=True)
     report = compatibility(block_identity(source), block_identity(target))
@@ -30,6 +30,8 @@ def preview(source, target, *, adaptive=False):
                        allow_firmware_mismatch=report['experimental'])
         if adaptive:
             options['adaptive'] = True
+        if mode is not None:
+            options['mode'] = mode
         steps = plan(source, target, **options)
     except ValueError as exc:
         report['status'] = 'blocked'
@@ -46,6 +48,6 @@ def preview(source, target, *, adaptive=False):
     return report
 
 
-def adaptive_preview(source,target):
-    return preview(source,target,adaptive=True)
+def adaptive_preview(source,target,*,mode=None):
+    return preview(source,target,adaptive=True,mode=mode)
 

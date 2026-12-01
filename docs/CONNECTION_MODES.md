@@ -17,14 +17,18 @@ controller selection is not persisted across application restarts.
   functionally tested. The active curve editor uses the same production
   envelope for modern three- and five-point curves; legacy curve writes
   remain isolated test-controller operations.
-  Physical restore is preview-only until production restore is established.
+  Production restore uses the shared mapped scalar policy on modern target
+  firmware 2.15, with a modern 2.15 or 2.16 source. A different controller
+  or firmware requires explicit approval; other targets remain preview-only.
+  Disconnect loads and verify commissioning conditions before restoration.
 - **Serial port – Test controller:** the registry-driven experimental scalar editor exposes
   the 69 mapped non-curve fields whose individual ID and payload length
   match. It accepts representable values at the mapped resolution; known
   manual ranges and dependencies are shown as warnings. Supply minimum
   must not exceed maximum. It uses initial full discovery and requires
   BENCH EXPERIMENTAL for all such scalar writes. Unknown field semantics
-  still require LCD comparison. Existing curve/restore paths remain separate.
+  still require LCD comparison. Desktop restore shares scalar planning;
+  curve, schedule and digital-input handling retain their specialized paths.
   The user must verify isolation and disconnected loads and explicitly
   confirm each physical write. Routine bench writes require BENCH instead
   of APPLY; unverified firmware drafts require BENCH EXPERIMENTAL.
@@ -71,5 +75,9 @@ reuses the observed target layout for subsequent target reads. The existing
 modern restore engine accepts full or observed captures and restores active
 three-point coordinates when source and target use the same mode. Inactive
 coordinate differences remain visible in the report. The previously tested
-3→5 mode transition remains unchanged; 5→3 requires LCD selection. Production
-restore remains preview-only pending policy integration and physical tests.
+3→5 mode transition remains unchanged; 5→3 requires LCD selection. Production restore is now enabled for the above source/target pair;
+physical acceptance of the expanded policy remains pending.
+Factory defaults are recommended for replacement controllers, not required.
+The CLI retains its earlier conservative restore policy. Invalid scalar
+blocks are left for manual review; the other blocks can be restored.
+Readback proves setting equality, not functional commissioning or persistence.
