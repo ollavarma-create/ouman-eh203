@@ -80,10 +80,11 @@ class BenchParameterDialog(QDialog):
         self.read_button.clicked.connect(self.capture)
         read_row = QHBoxLayout()
         read_row.addWidget(self.read_button, 1)
-        self.full_scan = QCheckBox(self.t('Kartoita kaikki ID:t uudelleen (256)', 'Rediscover all IDs (256)'))
+        self.full_scan = QCheckBox(self.t('Täysi kartoitus (256 ID:tä)', 'Full discovery (256 IDs)'))
+        self.full_scan.setChecked(True)
         self.full_scan.setToolTip(self.t(
-            'Ensimmäinen luku kartoittaa kaikki ID:t automaattisesti. Seuraavat lukukerrat käyttävät havaittuja ID:itä. Valinta pakottaa seuraavan lukukerran täyteen kartoitukseen ja nollautuu sen käynnistyessä.',
-            'The first read discovers all IDs automatically. Subsequent reads use the observed IDs. Selecting this forces full discovery on the next read and resets when that read starts.'))
+            'Ensimmäinen luku vaatii täyden kartoituksen. Sen jälkeen voit valita täyden kartoituksen tai käyttää havaittuja ID:itä. Valinta palautuu nopeaan lukuun onnistuneen kartoituksen jälkeen.',
+            'The first read requires full discovery. After that, choose full discovery or use the observed IDs. The selection returns to fast reading after successful discovery.'))
         read_row.addWidget(self.full_scan)
         layout.addLayout(read_row)
         filter_row = QHBoxLayout()
@@ -239,7 +240,7 @@ class BenchParameterDialog(QDialog):
     def controls(self):
         idle = self.worker is None
         self.read_button.setEnabled(idle)
-        self.full_scan.setEnabled(idle)
+        self.full_scan.setEnabled(idle and self.snapshot is not None and not self.capture_error)
         self.close_button.setEnabled(idle)
         for key, pencil in self.pencils.items():
             pencil.setEnabled(idle and self.snapshot is not None and key in self.original and self.write_supported)
@@ -355,6 +356,7 @@ class BenchParameterDialog(QDialog):
             self.original = {}
         self.write_supported = bool(self.original)
         self.values = dict(self.original)
+        self.full_scan.setChecked(snapshot is None or bool(self.capture_error))
         self.refresh()
         self.filter_rows()
 
@@ -362,8 +364,8 @@ class BenchParameterDialog(QDialog):
         if self.worker is not None or not self.confirm_discard():
             return
         previous = None if self.full_scan.isChecked() or self.capture_error else self.snapshot
-        self.full_scan.setChecked(False)
         self.set_snapshot(None)
+        self.full_scan.setChecked(previous is None)
         self.start(BenchWorker(self.port, self.directory/(uuid4().hex+'-preview.json'), self,
                                snapshot=previous, mode=self.mode),
                    self.capture_done)
@@ -420,6 +422,7 @@ class BenchParameterDialog(QDialog):
             return
         snapshot = self.snapshot
         self.set_snapshot(None)
+        self.full_scan.setChecked(False)
         token = uuid4().hex
         self.start(BenchWorker(self.port, self.directory/(token+'-before.json'), self,
                    snapshot, approved, self.directory/(token+'-journal.json'), confirmation, mode=self.mode), self.write_done)
