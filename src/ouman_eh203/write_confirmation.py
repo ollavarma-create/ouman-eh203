@@ -2,6 +2,7 @@
 from PySide6.QtWidgets import QMessageBox,QInputDialog
 from .bench_parameter import draft_write_policy
 from .connection_policy import TEST_DEVICE, draft_allowed
+from .experimental_parameters import warnings_for
 
 
 def confirm_write(parent,approved,lines,lang,*,mode=None):
@@ -43,10 +44,16 @@ def confirm_write(parent,approved,lines,lang,*,mode=None):
         msg.setEscapeButton(cancel)
         msg.exec()
         return 'APPLY' if msg.clickedButton() is write else None
-    required='BENCH EXPERIMENTAL' if policy=='experimental_firmware' else 'BENCH'
+    required='BENCH EXPERIMENTAL' if policy in ('experimental_firmware','experimental_settings') else 'BENCH'
     if policy=='experimental_firmware':
         prompt+='\n\n'+t('VAROITUS: firmwarea ei ole kirjoitustestattu. Sama lohkorakenne ei todista asetusten merkitystä.',
                            'WARNING: firmware write behavior is untested. Matching layout does not establish field semantics.')
+    if policy=='experimental_settings':
+        prompt+='\n\n'+t('VAROITUS: asetusmuutos on kokeellinen. Takaisinluku ei takaa toiminnallista oikeellisuutta.',
+                           'WARNING: experimental setting change. Readback does not establish correct operation.')
+        warnings=warnings_for(approved.changes,fi=fi)
+        if warnings:
+            prompt+='\n'+'\n'.join(warnings)
     if getattr(approved, 'partial_layout', ()):
         prompt+='\n\n'+t('Tarkista nykyinen asetusarvo säätimen LCD-näytöltä ennen vahvistamista. Kentän merkitystä tässä rakenteessa ei ole varmennettu.',
                            'Compare the current setting with the controller LCD before confirming. Field semantics in this layout are unverified.')

@@ -45,7 +45,7 @@ def authorize_desktop_write(mode, approved, confirmation):
     if not draft_allowed(mode, approved):
         raise ValueError('Write not authorized for selected connection mode')
     expected = ('APPLY' if mode == PRODUCTION else
-                'BENCH EXPERIMENTAL' if draft_write_policy(approved) == 'experimental_firmware'
+                'BENCH EXPERIMENTAL' if draft_write_policy(approved) in ('experimental_firmware','experimental_settings')
                 else 'BENCH')
     if confirmation != expected:
         raise ValueError('Controller confirmation required: ' + expected)
