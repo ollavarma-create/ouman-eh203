@@ -83,3 +83,86 @@ class ConnectionPolicyTests(unittest.TestCase):
                 for widget in (production,bench,restore,window):
                     widget.close()
                     widget.deleteLater()
+
+
+    def test_test_controller_read_button_uses_full_capture_and_enables_editing(self):
+        import os
+        import tempfile
+        from contextlib import nullcontext
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.bench_parameter_gui import BenchParameterDialog
+        from ouman_eh203.experimental_parameters import KEYS
+        from ouman_eh203.simulator import SimulatedSerial
+        app=QApplication.instance() or QApplication([])
+        sim=SimulatedSerial.from_snapshot(self.snapshot)
+        data=bytearray(sim.blocks[44])
+        data[8],data[10]=25,5
+        sim.blocks[44]=bytes(data)
+        with tempfile.TemporaryDirectory() as directory:
+            dialog=BenchParameterDialog('test','en',mode=TEST_DEVICE)
+            dialog.directory=Path(directory)
+            def run_worker(worker, callback):
+                # Run the real worker synchronously; only scheduling is replaced.
+                dialog.worker=worker
+                worker.outcome.connect(callback)
+                try:
+                    worker.run()
+                finally:
+                    dialog.worker=None
+                    dialog.controls()
+                    worker.deleteLater()
+            try:
+                with patch.object(dialog,'start',side_effect=run_worker), \
+                     patch('ouman_eh203.bench_parameter_gui.open_serial',
+                           side_effect=lambda *a,**k: nullcontext(sim)), \
+                     patch('ouman_eh203.backup.time.sleep'):
+                    dialog.read_button.click()
+                self.assertIsNotNone(dialog.snapshot)
+                self.assertEqual(len(dialog.snapshot['records']),256)
+                self.assertEqual(set(dialog.original),set(KEYS))
+                self.assertEqual(len(KEYS),69)
+                self.assertEqual(dialog.original['pump_summer_threshold'],25)
+                self.assertTrue(dialog.pencils['pump_summer_threshold'].isEnabled())
+                with patch('ouman_eh203.bench_parameter_gui.QInputDialog.getText',
+                           return_value=('22',True)):
+                    dialog.edit('pump_summer_threshold')
+                self.assertTrue(dialog.apply_button.isEnabled())
+                self.assertEqual([p for p,_,_ in dialog.approved.steps],[44])
+                self.assertEqual(dict(dialog.approved.after)[44][8],22)
+            finally:
+                dialog.discard()
+                dialog.close()
+                dialog.deleteLater()
+
+    def test_test_controller_displays_capture_interpretation_error(self):
+        import os
+        import tempfile
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.bench_parameter_gui import BenchParameterDialog
+        from ouman_eh203.backup import acquire
+        from ouman_eh203.simulator import SimulatedSerial
+        app=QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as directory:
+            sim=SimulatedSerial.from_snapshot(self.snapshot)
+            quick=acquire(sim,Path(directory)/'quick.json',0,quick=True,
+                          progress=lambda *_:None)
+            dialog=BenchParameterDialog('test','en',mode=TEST_DEVICE)
+            try:
+                dialog.capture_done(quick,'quick.json')
+                self.assertIn('Full discovery capture required',dialog.validation.text())
+                self.assertIn('interpretation failed',dialog.status.text())
+                self.assertFalse(dialog.apply_button.isEnabled())
+                dialog.set_snapshot(self.snapshot)
+                self.assertEqual(dialog.capture_error,'')
+                self.assertTrue(dialog.pencils['dhw_setpoint'].isEnabled())
+            finally:
+                dialog.close()
+                dialog.deleteLater()
