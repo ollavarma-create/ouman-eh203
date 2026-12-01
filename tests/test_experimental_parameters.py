@@ -120,3 +120,23 @@ class ExperimentalParametersTests(unittest.TestCase):
         self.assertEqual(journal['status'],'interrupted')
         self.assertEqual(journal['entries'][1]['status'],'not_started')
         self.assertEqual([tx[4] for tx in self.sim.writes if tx[1]==0x82],[12])
+
+
+    def test_production_bounds_and_unknown_firmware(self):
+        from dataclasses import replace
+        from ouman_eh203.connection_policy import authorize_desktop_write
+        snapshot=self.capture()
+        normal=self.plan(snapshot,dhw_high_alarm=72)
+        self.assertTrue(draft_allowed(PRODUCTION,normal))
+        authorize_desktop_write(PRODUCTION,normal,'APPLY')
+        for key,value in (('dhw_high_alarm',121),('dhw_setpoint',80),
+                          ('r1_config',255)):
+            with self.subTest(key=key):
+                draft=self.plan(snapshot,**{key:value})
+                self.assertFalse(draft_allowed(PRODUCTION,draft))
+                self.assertTrue(draft_allowed(TEST_DEVICE,draft))
+        self.assertFalse(draft_allowed(PRODUCTION,replace(normal,
+            identity=normal.identity[:8]+bytes([216]),experimental_firmware=True)))
+        self.assertFalse(draft_allowed(PRODUCTION,replace(normal,partial_layout=())))
+        self.assertFalse(draft_allowed(PRODUCTION,
+            self.plan(snapshot,pump_summer_threshold=22)))
