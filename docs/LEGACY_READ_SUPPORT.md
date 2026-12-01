@@ -35,8 +35,9 @@ operations.
   fresh backup, journal and readback remain required. Manual ranges and
   dependencies are advisory warnings; supply minimum cannot exceed maximum.
   Missing unrelated blocks do not prohibit a matching candidate. LCD and
-  functional verification are still needed; three-point curve writes are
-  a separate follow-up.
+  functional verification are still needed. Three-point curve coordinates
+  can also be edited experimentally in test controller mode, using IDs 12/14
+  when neither modern curve block is available.
 - Restore and backup-based simulation still require the modern layout.
   Modern layouts retain their existing experimental write safeguards.
   No partial-layout write has yet been physically verified; a structural
