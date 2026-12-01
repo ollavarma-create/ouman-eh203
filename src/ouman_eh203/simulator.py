@@ -104,6 +104,10 @@ class SimulatedSerial:
         if pid in (65,66) and len(data)==31:
             if pid==65 and changes=={0} and old[0]==1 and data[0]==0 and updated[66][0]==1:
                 updated[66]=bytes((0,))+updated[66][1:]
+            elif old[0]==data[0]==1 and changes<={1,3,5}:
+                # Model the proposed active-coordinate mirror; physical acceptance remains untested.
+                mirror=12 if pid==65 else 14
+                updated[mirror]=bytes(data[i] for i in (1,3,5))+updated[mirror][3:]
             elif old[0]==data[0]==0 and changes<=set(range(1,9)):
                 mirror=12 if pid==65 else 14
                 updated[mirror]=bytes(data[i] for i in (1,3,5))+updated[mirror][3:]

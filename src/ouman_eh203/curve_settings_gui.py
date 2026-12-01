@@ -6,8 +6,8 @@ from PySide6.QtCore import QStandardPaths
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,
                                QInputDialog,QMessageBox)
 from .backup import acquire, firmware_version, verify_read_profile, inspection_profile, firmware_warning, load
-from .validation import block
-from .curves import decode_curve, decode_legacy_curve
+from .curve_parameters import active_curve
+from .backup import observed_profile
 from .metadata import PARAMETERS
 from .simulator import SimulatedSerial
 from .curve_gui import CurveEditor, CurvePlot
@@ -15,7 +15,7 @@ from .bench_parameter import curve_draft_preview, _apply_draft
 from .bench_parameter_gui import BenchWorker
 from .write_confirmation import confirm_write
 from .incident_gui import show_incident
-from .connection_policy import PRODUCTION, mode_notice, production_profile, draft_allowed
+from .connection_policy import PRODUCTION, TEST_DEVICE, mode_notice, production_profile, draft_allowed
 
 
 class CurveWorker(BenchWorker):
@@ -32,7 +32,8 @@ class CurveWorker(BenchWorker):
         try:
             if self.approved is None:
                 self.phase.emit('initial_capture',0)
-                result=acquire(self.sim,self.path,0,settings_profile=True,progress=self.progress.emit)
+                observed=observed_profile(self.snapshot) if self.snapshot is not None else None
+                result=acquire(self.sim,self.path,0,observed=observed,progress=self.progress.emit)
                 verify_read_profile(result)
                 self.outcome.emit(result,str(self.path))
             else:
@@ -72,10 +73,13 @@ class CurveSettingsDialog(QDialog):
         layout.addLayout(row,1)
         self.plots={}
         self.edit_buttons={}
+        self.curve_labels={}
         for pid in (65,66):
             col=QVBoxLayout()
             row.addLayout(col,1)
-            col.addWidget(QLabel(self.t('L1' if pid==65 else 'L2','H1' if pid==65 else 'H2')))
+            label=QLabel()
+            self.curve_labels[pid]=label
+            col.addWidget(label)
             plot=CurvePlot()
             plot.fi=self.fi
             col.addWidget(plot,1)
@@ -112,61 +116,73 @@ class CurveSettingsDialog(QDialog):
         self.close_button.setEnabled(idle)
         for pid,button in self.edit_buttons.items():
             button.setEnabled(idle and self.plots[pid].curve is not None)
+            button.setText(self.t('Muokkaa käyrää','Edit curve') if self.writable(pid) else
+                           self.t('Katso käyrää','View curve'))
         self.discard_button.setEnabled(idle and bool(self.drafts))
         self.apply_button.setEnabled(idle and self.approved is not None and bool(self.approved.steps))
+
+    def writable(self,pid):
+        curve=self.plots[pid].curve
+        if self.snapshot is None or curve is None:
+            return False
+        if self.mode==TEST_DEVICE or self.sim is not None:
+            return True
+        return production_profile(self.snapshot) and curve.mode==0 and not curve.provisional
 
     def refresh(self):
         self.approved=None
         self.validation.clear()
-        profile=inspection_profile(self.snapshot) if self.snapshot is not None else None
         for pid,plot in self.plots.items():
             plot.curve=None
-            if profile == 'modern':
-                plot.curve=decode_curve(block(self.snapshot,pid))
-            elif profile == 'legacy':
+            if self.snapshot is not None:
                 try:
-                    plot.curve=decode_legacy_curve(block(self.snapshot,12 if pid==65 else 14))
-                except ValueError:
+                    plot.curve=active_curve(self.snapshot,pid)
+                except (ValueError,KeyError,TypeError):
                     pass
+            circuit=self.t('L1' if pid==65 else 'L2','H1' if pid==65 else 'H2')
+            if plot.curve is not None:
+                n=len(plot.curve.active)
+                circuit+=' · '+self.t(f'{n}-pistekäyrä',f'{n}-point curve')
+                if plot.curve.provisional:
+                    circuit+=' · '+self.t('alustava','provisional')
+            self.curve_labels[pid].setText(circuit)
             plot.draft=self.drafts.get(pid)
             plot.bounds=(0,max(80,10+max((y for c in (plot.curve,plot.draft) if c is not None
                                         for x,y in c.active),default=70)))
             plot.update()
-        if self.mode == PRODUCTION and self.snapshot is not None and not production_profile(self.snapshot):
-            self.validation.setText(self.t('Tuotantolaite: firmwarelle ei ole hyväksytty käyräkirjoituksia.',
-                                           'Production controller: no approved curve writes for this firmware.'))
-        elif profile in ('legacy', 'raw'):
-            self.validation.setText(self.t('Vain luku: käyrät alustavia, tarkista LCD. Kirjoitus estetty.',
-                                           'Read only: curves provisional, check LCD. Writing blocked.') if profile == 'legacy' else
-                                    self.t('Tuntematon käyräprofiili; kirjoitus estetty.', 'Unknown curve profile; writing blocked.'))
-        elif profile == 'modern':
-            experimental=firmware_version(self.snapshot)!='2.15'
-            if any(plot.curve.mode!=0 for plot in self.plots.values()):
-                self.validation.setText(self.t('Kirjoitus vaatii 5-pistetilan molemmille piireille. Vaihda tyyppi tarvittaessa säätimestä.',
-                                               'Writing requires five-point mode for both circuits. Change mode on the controller if needed.'))
+        if self.snapshot is not None:
+            experimental=not production_profile(self.snapshot)
+            if self.mode==PRODUCTION and experimental:
+                self.validation.setText(self.t('Tuotantolaite: firmwarelle ei ole hyväksytty käyräkirjoituksia.',
+                                               'Production controller: no approved curve writes for this firmware.'))
             elif self.drafts:
                 try:
-                    # One circuit per transaction; the other is left untouched.
                     if len(self.drafts)!=1:
                         raise ValueError('One heating circuit per transaction')
                     pid,curve=next(iter(self.drafts.items()))
-                    self.approved=curve_draft_preview(self.snapshot,pid,curve.active,experimental_firmware=experimental)
+                    if not self.writable(pid):
+                        raise ValueError('Curve not writable in selected mode')
+                    self.approved=curve_draft_preview(self.snapshot,pid,curve.active,
+                                                      experimental_firmware=experimental)
                     if self.sim is None and self.approved.steps and not draft_allowed(self.mode,self.approved):
-                        self.approved=None
                         raise ValueError('Write not authorized for selected connection mode')
                     self.validation.setText(self.t('Luonnos validoitu. Vihreä: alkuperäinen, oranssi: luonnos.',
                                                    'Draft validated. Green: original; orange: draft.'))
                 except (ValueError,ArithmeticError,OverflowError) as exc:
+                    self.approved=None
                     self.validation.setText(str(exc))
+            elif not any(p.curve is not None for p in self.plots.values()):
+                self.validation.setText(self.t('Tunnistettua käyrärakennetta ei löytynyt. Tarkista varmuuskopio ja LCD.',
+                                               'No recognized curve layout. Check the capture and LCD.'))
             else:
-                self.validation.setText(self.t('5-pistekäyrät: 15–70 °C, laskeva tai vaakasuora.',
-                                               'Five-point curves: 15–70 °C, non-increasing.'))
-            if experimental:
+                self.validation.setText(self.t(
+                    'Valitse käyrä. Käyrätyyppi vaihdetaan säätimen LCD-valikosta.',
+                    'Select a curve. Change curve type in the controller LCD menu.'))
+            if any(p.curve is not None and p.curve.mode==1 for p in self.plots.values()):
                 self.validation.setText(self.validation.text()+'\n'+self.t(
-                    'Firmware '+firmware_version(self.snapshot)+': kokeellinen kirjoitus, vain yksi käyräkoordinaatti kerrallaan.',
-                    'Firmware '+firmware_version(self.snapshot)+': experimental write, one curve coordinate at a time.'))
-        if self.snapshot is not None:
-            warning = firmware_warning(firmware_version(self.snapshot), self.fi)
+                    '3-pistekäyrän kirjoitus on kokeellinen: käytä eristettyä testilaitetta tai simulaattoria.',
+                    'Three-point writes are experimental: use an isolated test controller or simulator.'))
+            warning=firmware_warning(firmware_version(self.snapshot),self.fi)
             if warning:
                 self.validation.setText(self.validation.text()+'\n'+warning)
         self.controls()
@@ -190,9 +206,10 @@ class CurveSettingsDialog(QDialog):
     def capture(self):
         if self.worker is not None or not self.confirm_discard():
             return
+        previous=self.snapshot
         self.set_snapshot(None)
         self.start(CurveWorker(self.port,self.directory/(uuid4().hex+'-preview.json'),
-                              self,sim=self.sim),self.capture_done)
+                              self,snapshot=previous,sim=self.sim,mode=self.mode),self.capture_done)
 
     def start(self,worker,callback):
         self.worker=worker
@@ -237,20 +254,20 @@ class CurveSettingsDialog(QDialog):
         original=self.plots[pid].curve
         if original is None:
             return
-        writable=(self.mode != PRODUCTION or production_profile(self.snapshot)) and all(
-            plot.curve is not None and plot.curve.mode==0 and not plot.curve.provisional for plot in self.plots.values())
+        writable=self.writable(pid)
         if self.drafts and pid not in self.drafts:
             if not self.confirm_discard():
                 return
             self.discard()
-        dialog=CurveEditor(original,None,self.fi,self,writable=writable)
+        dialog=CurveEditor(original,None,self.fi,self,writable=writable,
+                           experimental=self.mode==TEST_DEVICE or self.sim is not None)
         if pid in self.drafts:
             for (a,b),(x,y) in zip(dialog.fields,self.drafts[pid].active):
                 a.setValue(x)
                 b.setValue(y)
         if dialog.exec()==QDialog.DialogCode.Accepted and writable:
             points=dialog.points()
-            self.drafts={pid:type(original)(original.mode,points)}
+            self.drafts={pid:type(original)(original.mode,points,original.provisional)}
             self.refresh()
         dialog.deleteLater()
 

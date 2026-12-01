@@ -106,7 +106,7 @@ class LegacyProfileTests(unittest.TestCase):
         self.assertTrue(samples[65].provisional)
         self.assertTrue(all(tx[1] == 0x81 for tx in sim.writes))
 
-    def test_legacy_gui_exposes_scalar_candidates_without_curve_writes(self):
+    def test_legacy_gui_exposes_scalar_and_curve_candidates(self):
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
         try:
             from PySide6.QtWidgets import QApplication
@@ -129,8 +129,15 @@ class LegacyProfileTests(unittest.TestCase):
             self.assertFalse(editor.apply_button.isEnabled())
             curves.set_snapshot(snapshot)
             self.assertTrue(curves.plots[65].curve.provisional)
+            self.assertTrue(curves.writable(65))
             self.assertFalse(curves.apply_button.isEnabled())
             self.assertIsNone(curves.approved)
+            from ouman_eh203.curves import HeatingCurve
+            curves.drafts[65]=HeatingCurve(1,((-20,57),(0,40),(20,18)),True)
+            curves.refresh()
+            self.assertTrue(curves.apply_button.isEnabled())
+            self.assertEqual(curves.approved.steps[0][0],12)
+            curves.discard()
             self.assertTrue(offline.open_path(self.directory/'capture.json'))
             self.assertEqual(offline.raw.rowCount(), 256)
             self.assertGreater(offline.table.rowCount(), 0)
