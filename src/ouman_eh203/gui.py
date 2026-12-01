@@ -9,7 +9,7 @@ from .backup import acquire, inspection_profile, firmware_version, firmware_warn
 from .monitoring import OperationManager
 from .dashboard import Dashboard
 from .curve_gui import CurvePage
-from PySide6.QtCore import QSettings, QThread, Signal
+from PySide6.QtCore import QSettings, QThread, Signal, QCoreApplication, QEvent
 from PySide6.QtGui import QPalette, QColor
 from PySide6.QtWidgets import (QApplication, QWidget, QMainWindow, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QComboBox, QLineEdit, QTabWidget, QFileDialog, QProgressDialog, QMessageBox, QGroupBox)
@@ -757,7 +757,15 @@ def main():
     app.setApplicationVersion(__version__)
     window = Window()
     window.show()
-    return app.exec()
+    result = app.exec()
+    # Normal close waits for owned operations in closeEvent. Destroy the
+    # window and its children while QApplication is still alive, rather
+    # than leaving the widget tree to PySide's interpreter-exit cleanup.
+    # After exec() deferred deletions need to be dispatched explicitly.
+    window.settings.sync()
+    window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return result
 
 if __name__ == "__main__":
     sys.exit(main())

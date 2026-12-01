@@ -68,3 +68,45 @@ class DesktopUsabilityTests(unittest.TestCase):
                 dialog.close()
                 dialog.deleteLater()
         plot.deleteLater()
+
+
+    def test_application_process_closes_and_destroys_window(self):
+        try:
+            import PySide6
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        import subprocess
+        import sys
+        import textwrap
+        # A separate process exercises Python/PySide finalization, not
+        # merely closing a widget in the shared unittest QApplication.
+        script = textwrap.dedent("""
+            import sys
+            from pathlib import Path
+            from PySide6.QtCore import QSettings, QTimer
+            from ouman_eh203 import gui
+
+            original = gui.Window
+            destroyed = []
+
+            class ClosingWindow(original):
+                def __init__(self):
+                    settings = QSettings(str(Path(sys.argv[1]) / 'settings.ini'),
+                                         QSettings.Format.IniFormat)
+                    super().__init__(settings)
+                    self.destroyed.connect(lambda *_: destroyed.append(True))
+                    self.mode.setCurrentIndex(self.mode.findData('demo'))
+                    QTimer.singleShot(100, self.close)
+
+            gui.Window = ClosingWindow
+            result = gui.main()
+            assert destroyed == [True], 'Main window not destroyed before finalization'
+            sys.exit(result)
+        """)
+        with TemporaryDirectory() as directory:
+            result = subprocess.run(
+                [sys.executable, '-X', 'faulthandler', '-c', script, directory],
+                env={**os.environ, 'QT_QPA_PLATFORM': 'offscreen'},
+                capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0,
+                         result.stdout + '\n' + result.stderr)

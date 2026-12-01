@@ -27,3 +27,16 @@ that warnings and disabled states are understandable. Report exact OS,
 theme, logical screen size and scale for remaining issues. No physical
 write is necessary for this review. A source review and offscreen tests
 do not establish visual acceptance on a real Windows or Linux display.
+
+
+## Shutdown regression
+
+After 286 tests passed, the operator reported a native SIGSEGV on closing
+the application on Fedora KDE/Wayland with Python 3.15.2 and PySide6/Shiboken
+6.12. The stack was in QObject destruction during PySide's interpreter-exit
+cleanup. The exact underlying defect is not yet isolated. The main entry
+point now explicitly destroys the window tree and dispatches deferred
+deletions before returning, while QApplication is alive. A subprocess
+regression checks normal close, destruction and exit status; offscreen
+tests cannot establish Wayland-specific acceptance. Repeat real startup/
+close several times, including after opening dialogs, before release.
