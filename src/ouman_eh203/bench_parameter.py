@@ -330,17 +330,15 @@ def draft_preview(snapshot, values, *, expanded=False, experimental_firmware=Fal
         return plan(snapshot, values)
     if experimental_firmware and not expanded:
         raise ValueError('Experimental firmware requires expanded editor')
-    if experimental_firmware and expanded and not curves and inspection_profile(snapshot) != 'modern':
+    if experimental_firmware and expanded and inspection_profile(snapshot) != 'modern':
         return _partial_draft(snapshot, values)
     identity, state = _state(snapshot, experimental_firmware=experimental_firmware)
-    if curves and not expanded:
-        raise ValueError('Curve writes require the expanded editor')
-    permitted = CURVE_KEYS if curves else EDITOR_KEYS if expanded else DRAFT_KEYS
+    permitted = EDITOR_KEYS if expanded else DRAFT_KEYS
     if set(values) - set(permitted):
         raise ValueError('Parameter not authorized for physical bench editing')
     target = dict(state)
     changes = []
-    scalar_keys = () if curves else DRAFT_KEYS + EXTRA_SCALAR_KEYS if expanded else DRAFT_KEYS
+    scalar_keys = DRAFT_KEYS + EXTRA_SCALAR_KEYS if expanded else DRAFT_KEYS
     for key in scalar_keys:
         if key not in values:
             continue
