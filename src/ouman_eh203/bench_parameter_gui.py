@@ -80,10 +80,10 @@ class BenchParameterDialog(QDialog):
         self.read_button.clicked.connect(self.capture)
         read_row = QHBoxLayout()
         read_row.addWidget(self.read_button, 1)
-        self.full_scan = QCheckBox(self.t('Täysi kartoitus (256 ID:tä)', 'Full discovery (256 IDs)'))
+        self.full_scan = QCheckBox(self.t('Kartoita kaikki ID:t uudelleen (256)', 'Rediscover all IDs (256)'))
         self.full_scan.setToolTip(self.t(
-            'Ensimmäinen luku kartoittaa kaikki ID:t. Valitse tämä, jos haluat kartoittaa laitteen uudelleen.',
-            'The first read discovers all IDs. Select this to rediscover the controller.'))
+            'Ensimmäinen luku kartoittaa kaikki ID:t automaattisesti. Seuraavat lukukerrat käyttävät havaittuja ID:itä. Valinta pakottaa seuraavan lukukerran täyteen kartoitukseen ja nollautuu sen käynnistyessä.',
+            'The first read discovers all IDs automatically. Subsequent reads use the observed IDs. Selecting this forces full discovery on the next read and resets when that read starts.'))
         read_row.addWidget(self.full_scan)
         layout.addLayout(read_row)
         filter_row = QHBoxLayout()
