@@ -1,6 +1,6 @@
 """Plan active curve points, not curve-mode changes.
 
-Modern three-point writes and legacy ID12/14 writes are experimental.
+Legacy ID12/14 writes and unverified firmware remain experimental.
 Only the known active coordinate bytes are sent; predicted mirrors are
 checked by the shared transaction engine, never written separately.
 """
@@ -110,12 +110,12 @@ def plan(snapshot,values,*,experimental_firmware=False):
 
 
 def production_curve(approved):
-    """Keep the physically exercised five-point production envelope."""
+    """Apply the same production envelope to either modern active curve type."""
     if approved.experimental_firmware or dict(approved.partial_layout)!=READ_LENGTHS or not approved.steps:
         return False
     pid=approved.steps[0][0]
     if pid not in (65,66):
         return False
     curve=decode_curve(dict(approved.after)[pid])
-    return (curve.mode==0 and all(15<=y<=70 for x,y in curve.active)
+    return (all(15<=y<=70 for x,y in curve.active)
             and all(a[1]>=b[1] for a,b in zip(curve.active,curve.active[1:])))

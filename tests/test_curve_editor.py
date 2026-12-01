@@ -51,8 +51,9 @@ class CurveEditorTests(unittest.TestCase):
         try:
             self.assertEqual(len(d.fields),3)
             self.assertTrue(all(not a.isEnabled() for a,b in d.fields))
-            self.assertIn("Kirjoitusrajoitus",d.info.text())
+            self.assertNotIn("Kirjoitusrajoitus",d.info.text())
             d.fields[1][1].setValue(5)
+            self.assertIn("Kirjoitusrajoitus",d.info.text())
             self.assertEqual(d.plot.draft.active[1],(0,5))
             d.reset()
             self.assertEqual(d.plot.draft.active,d.original.active)

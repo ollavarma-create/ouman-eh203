@@ -34,7 +34,7 @@ class ActiveCurveTests(unittest.TestCase):
         points=((-20,55),(0,35),(20,20))
         approved=curve_draft_preview(snapshot,65,points)
         before,after=dict(approved.before),dict(approved.after)
-        self.assertFalse(draft_allowed(PRODUCTION,approved))
+        self.assertTrue(draft_allowed(PRODUCTION,approved))
         self.assertTrue(draft_allowed(TEST_DEVICE,approved))
         self.assertEqual(after[65][0],1)
         self.assertEqual({i for i,(a,b) in enumerate(zip(before[65],after[65])) if a!=b},
@@ -110,5 +110,69 @@ class ActiveCurveTests(unittest.TestCase):
             self.assertTrue(dialog.apply_button.isEnabled())
             self.assertEqual(dialog.plot.draft.active,((-20,58),(0,40),(20,18)))
         finally:
+            dialog.close()
+            dialog.deleteLater()
+
+
+    def test_three_point_production_policy_for_both_circuits(self):
+        from ouman_eh203.connection_policy import authorize_desktop_write
+        from ouman_eh203.bench_parameter import execute_draft
+        for pid in (65,66):
+            self.sim.blocks[pid]=bytes([1])+self.sim.blocks[pid][1:]
+        snapshot=self.capture()
+        for pid in (65,66):
+            with self.subTest(pid=pid):
+                good=curve_draft_preview(snapshot,pid,((-20,55),(0,35),(20,20)))
+                self.assertTrue(draft_allowed(PRODUCTION,good))
+                authorize_desktop_write(PRODUCTION,good,'APPLY')
+                with patch('ouman_eh203.bench_parameter.open_serial') as port:
+                    with self.assertRaises(ValueError):
+                        execute_draft('test',snapshot,good,'safe.json','journal.json',
+                                      confirmation='BENCH',mode=PRODUCTION)
+                    port.assert_not_called()
+                for points in (((-20,71),(0,35),(20,20)),
+                               ((-20,55),(0,35),(20,14)),
+                               ((-20,35),(0,55),(20,20))):
+                    draft=curve_draft_preview(snapshot,pid,points)
+                    self.assertFalse(draft_allowed(PRODUCTION,draft))
+                    self.assertTrue(draft_allowed(TEST_DEVICE,draft))
+
+    def test_three_point_production_dialog_allows_both_circuits(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        try:
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest('Install optional gui extra')
+        from ouman_eh203.curves import HeatingCurve
+        from ouman_eh203.curve_settings_gui import CurveSettingsDialog
+        from ouman_eh203.curve_gui import CurveEditor
+        app=QApplication.instance() or QApplication([])
+        for pid in (65,66):
+            self.sim.blocks[pid]=bytes([1])+self.sim.blocks[pid][1:]
+        snapshot=self.capture()
+        dialog=CurveSettingsDialog('test','en',mode=PRODUCTION)
+        try:
+            dialog.set_snapshot(snapshot)
+            for pid in (65,66):
+                with self.subTest(pid=pid):
+                    self.assertTrue(dialog.writable(pid))
+                    self.assertEqual(dialog.edit_buttons[pid].text(),'Edit curve')
+                    editor=CurveEditor(dialog.plots[pid].curve,None,False,writable=True)
+                    try:
+                        self.assertTrue(all(not a.isEnabled() for a,b in editor.fields))
+                        for (_,field),value in zip(editor.fields,(55,35,20)):
+                            field.setValue(value)
+                        self.assertTrue(editor.apply_button.isEnabled())
+                        dialog.drafts[pid]=HeatingCurve(1,editor.points())
+                        dialog.refresh()
+                        self.assertTrue(dialog.apply_button.isEnabled())
+                        self.assertEqual(dialog.approved.steps[0][0],pid)
+                        dialog.discard()
+                    finally:
+                        editor.close()
+                        editor.deleteLater()
+        finally:
+            dialog.discard()
             dialog.close()
             dialog.deleteLater()

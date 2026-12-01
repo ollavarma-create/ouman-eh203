@@ -127,7 +127,7 @@ class CurveSettingsDialog(QDialog):
             return False
         if self.mode==TEST_DEVICE or self.sim is not None:
             return True
-        return production_profile(self.snapshot) and curve.mode==0 and not curve.provisional
+        return production_profile(self.snapshot) and not curve.provisional
 
     def refresh(self):
         self.approved=None
@@ -178,10 +178,10 @@ class CurveSettingsDialog(QDialog):
                 self.validation.setText(self.t(
                     'Valitse käyrä. Käyrätyyppi vaihdetaan säätimen LCD-valikosta.',
                     'Select a curve. Change curve type in the controller LCD menu.'))
-            if any(p.curve is not None and p.curve.mode==1 for p in self.plots.values()):
+            if any(p.curve is not None and p.curve.provisional for p in self.plots.values()):
                 self.validation.setText(self.validation.text()+'\n'+self.t(
-                    '3-pistekäyrän kirjoitus on kokeellinen: käytä eristettyä testilaitetta tai simulaattoria.',
-                    'Three-point writes are experimental: use an isolated test controller or simulator.'))
+                    'Vanhan käyrärakenteen kirjoitus on kokeellinen: käytä eristettyä testilaitetta.',
+                    'Legacy curve writes are experimental: use an isolated test controller.'))
             warning=firmware_warning(firmware_version(self.snapshot),self.fi)
             if warning:
                 self.validation.setText(self.validation.text()+'\n'+warning)
