@@ -7,7 +7,7 @@ controller selection is not persisted across application restarts.
   are available. The same 69 mapped non-curve settings as in test mode
   are available on the supported modern layout and firmware 2.15. Both
   scalar editors use the same read-modify-write planner and transaction
-  engine, with a full discovery capture. Known manual ranges, known
+  engine, with an initial full discovery capture and subsequent observed-ID captures. Known manual ranges, known
   enum choices, and numeric mapped mode dependencies are checked for
   changed fields. The existing 50–65 °C domestic hot water setpoint
   envelope is retained. Where manual limits are unknown, the user must
@@ -20,7 +20,7 @@ controller selection is not persisted across application restarts.
   the 69 mapped non-curve fields whose individual ID and payload length
   match. It accepts representable values at the mapped resolution; known
   manual ranges and dependencies are shown as warnings. Supply minimum
-  must not exceed maximum. It uses full discovery and requires
+  must not exceed maximum. It uses initial full discovery and requires
   BENCH EXPERIMENTAL for all such scalar writes. Unknown field semantics
   still require LCD comparison. Existing curve/restore paths remain separate.
   The user must verify isolation and disconnected loads and explicitly
@@ -47,3 +47,21 @@ approved capabilities and relevant restrictions per firmware/layout.
 The scalar editor is shared across both physical modes. Three-point writes and
 legacy restore remain separate follow-ups. No new physical acceptance
 is implied by the expanded editor.
+
+## Observed read profile
+
+The physical scalar editor discovers IDs 0–255 on its first read in each
+dialog. Subsequent reads, pre-write safety captures and post-write captures
+reuse the observed accepted IDs and lengths, checking identity first.
+All values are read fresh. A modern controller typically needs 72 requests
+per capture and a 1.43 controller 65. Rejected/unqueried IDs are never
+fabricated in a new capture. The JSON profile `eh203-observed-v1` records
+the expected lengths and identity; the original discovery remains on disk.
+
+If an expected response is missing, rejected, malformed or changes length,
+or identity changes, the operation stops and the next editor read performs
+full discovery. The Full discovery checkbox also forces a new sweep.
+Previously rejected IDs becoming available are detectable only by a new
+full sweep. The cache is scoped to the open settings dialog, not shared
+across ports or application restarts. Explicit backup and existing
+curve/restore workflows retain their previous behavior.

@@ -5,7 +5,7 @@ from pathlib import Path
 import time
 
 from .backup import (acquire, verify_file, verify_read_profile, load, atomic_json, utc,
-                     inspection_profile, READ_LENGTHS)
+                     inspection_profile, READ_LENGTHS, OBSERVED_PROFILE)
 from .metadata import PARAMETERS
 from .registry import FIELDS, QUICK_IDS
 from .validation import BOUNDS, BENCH_FIELDS, block, apply_shift_mirror, propose
@@ -240,7 +240,8 @@ PARTIAL_KEYS = ('l1_room_setpoint', 'dhw_setpoint')
 def _partial_state(snapshot):
     verify_file(snapshot, structural_only=True)
     records = snapshot['records']
-    if set(records) != {str(i) for i in range(256)}:
+    if (set(records) != {str(i) for i in range(256)} and
+            snapshot.get('profile') != OBSERVED_PROFILE):
         raise ValueError('Full discovery capture required for partial layout')
     if len(bytes.fromhex(records['1']['data'])) != READ_LENGTHS[1]:
         raise ValueError('Unsupported identity block length')
@@ -249,7 +250,7 @@ def _partial_state(snapshot):
     # Observe all available existing persistent guard blocks, even when their
     # lengths differ. Never interpret or write an unrelated unknown block.
     state = {i: bytes.fromhex(records[str(i)]['data']) for i in IDS
-             if records[str(i)]['status'] == 'accepted'}
+             if str(i) in records and records[str(i)]['status'] == 'accepted'}
     return block_identity(snapshot), state, layout
 
 
@@ -475,7 +476,13 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
     if not approved.steps:
         return None
     notify('backup', 0)
-    acquire(ser, safety_path, 0.25 if capture_delay is None else capture_delay, quick=not (approved.experimental_firmware or approved.experimental_settings), progress=progress or (lambda *_: None))
+    # The shared scalar editor already discovered the accepted IDs. Re-read
+    # those fresh on the same identity; never reuse old parameter values.
+    capture_options = ({'observed': (dict(approved.partial_layout),approved.identity)}
+                       if approved.experimental_settings else
+                       {'quick': not approved.experimental_firmware})
+    acquire(ser, safety_path, 0.25 if capture_delay is None else capture_delay,
+            progress=progress or (lambda *_: None), **capture_options)
     notify('check', 0)
     safety = load(safety_path)
     values = {key: new for key, _, new in approved.changes}
@@ -536,7 +543,8 @@ def _apply_draft(ser, approved, safety_path, journal_path, *, settle, progress=N
         # Fresh observed capture for display; not a synthetic or modified backup.
         post_path = Path(str(journal_path) + '.after.json')
         notify('final_capture', 0)
-        result = acquire(ser, post_path, 0.05 if capture_delay is None else capture_delay, quick=not (approved.experimental_firmware or approved.experimental_settings), progress=progress or (lambda *_: None))
+        result = acquire(ser, post_path, 0.05 if capture_delay is None else capture_delay,
+                         progress=progress or (lambda *_: None), **capture_options)
         if approved.partial_layout:
             _, final_state, layout = _partial_state(result)
             if layout != approved.partial_layout:
