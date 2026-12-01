@@ -171,6 +171,9 @@ class CurveSettingsDialog(QDialog):
                 except (ValueError,ArithmeticError,OverflowError) as exc:
                     self.approved=None
                     self.validation.setText(str(exc))
+            elif not any(p.curve is not None for p in self.plots.values()):
+                self.validation.setText(self.t('Tunnistettua käyrärakennetta ei löytynyt. Tarkista varmuuskopio ja LCD.',
+                                               'No recognized curve layout. Check the capture and LCD.'))
             else:
                 self.validation.setText(self.t(
                     'Valitse käyrä. Käyrätyyppi vaihdetaan säätimen LCD-valikosta.',
