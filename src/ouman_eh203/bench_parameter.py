@@ -562,11 +562,11 @@ def execute_draft(port, snapshot, approved, safety_path, journal_path, *,
         authorize_desktop_write(mode, approved, confirmation)
     policy=draft_write_policy(approved)
     if approved.experimental_settings:
-        from .connection_policy import TEST_DEVICE
-        if mode != TEST_DEVICE:
-            raise ValueError('Experimental settings require test controller mode')
+        from .connection_policy import SERIAL_MODES
+        if mode not in SERIAL_MODES:
+            raise ValueError('Mapped settings require explicit physical controller mode')
     allowed={'BENCH EXPERIMENTAL'} if policy in ('experimental_firmware','experimental_settings') else {'BENCH'}
-    if policy=='routine':
+    if policy=='routine' or (approved.experimental_settings and mode=='serial'):
         allowed.add('APPLY')
     if confirmation not in allowed:
         raise ValueError('Controller confirmation required: '+ ' or '.join(sorted(allowed)))
