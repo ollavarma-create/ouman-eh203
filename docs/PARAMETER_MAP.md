@@ -322,3 +322,8 @@ See [ESPHome PR #6](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/p
 ### 2026-12-02 — L2 target cross-project LCD comparison
 
 [ESPHome PR #7](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/7): ID15 payload offset26 published 46.00 °C at 13:52:41.605; operator reports LCD L2 Menovesi, “Käyrän muk. 46C”. This confirms baseline agreement with the curve-derived LCD value. Earlier controlled experiments showed offset15 remained 46 while offset26 changed with autumn correction, parallel shift and shutdown. Thus the final corrected-target interpretation is strongly supported but not conclusively confirmed by this baseline LCD observation. Compare the corrected/final LCD target with offset26 under a nonzero correction before promoting that semantic claim. No new Manager decoder, write authorization or release change.
+
+
+### 2026-12-02 — L2 corrected target verified by parallel shift
+
+[ESPHome PR #7](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/7), firmware 2.15: baseline LCD curve-derived value and ID15[26] both 46 °C. With L2 parallel shift +5 °C, operator reported LCD Yhteisvaikutus (combined effect) = 51 °C, and ESPHome published ID15[26] = 51.00 °C at 14:00:45.209. This controlled change confirms ID15 zero-based payload offset26 as the corrected L2 target, unsigned °C, in the tested configuration. ID15[15] remains the base-value interpretation supported by earlier raw captures; not directly read in this test log. Manager now publishes l2_target from the existing ID15 poll. No additional read or write authorization, no release change. Regression payload reconstructed from observed values; not a new raw capture.

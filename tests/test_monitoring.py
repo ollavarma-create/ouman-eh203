@@ -17,12 +17,12 @@ class MonitoringTests(unittest.TestCase):
         identity = []
         def sample(pid, value, stamp):
             samples.append((pid, value))
-            if len(samples) == 23:
+            if len(samples) == 24:
                 manager.stop()
         manager.run(identity.append, sample)
         self.assertEqual(identity, ["44 45 4d 4f"])
-        self.assertEqual(samples[:21], [(18, -5), (20, 28), (21, 21), ('l1_target', 30), ('dhw_target', 58), ('l1_mode', 1), ('l2_mode', 2), ('dhw_mode', 0), ('r1', True), ('r2', False), ('dhw_valve', 26), ('l1_room_setpoint', 21.5), ('l2_room', 20), ('t6_free', None), (23, 24.2), (24, 25.1), (25, 52.5), (26, 41.5), (33, 21.4), (34, 10.3), (41, 25.2)])
-        self.assertEqual([(pid, len(curve.active)) for pid, curve in samples[21:]], [(65, 5), (66, 3)])
+        self.assertEqual(samples[:22], [(18, -5), (20, 28), (21, 21), ('l1_target', 30), ('l2_target', 46), ('dhw_target', 58), ('l1_mode', 1), ('l2_mode', 2), ('dhw_mode', 0), ('r1', True), ('r2', False), ('dhw_valve', 26), ('l1_room_setpoint', 21.5), ('l2_room', 20), ('t6_free', None), (23, 24.2), (24, 25.1), (25, 52.5), (26, 41.5), (33, 21.4), (34, 10.3), (41, 25.2)])
+        self.assertEqual([(pid, len(curve.active)) for pid, curve in samples[22:]], [(65, 5), (66, 3)])
         self.assertTrue(all(tx[1] == 0x81 for tx in ser.writes))
         self.assertEqual(closed, [True])
 
@@ -79,6 +79,14 @@ class MonitoringTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             manager.run(lambda x: None, lambda *x: None)
         self.assertEqual(closed, [True])
+
+    def test_l2_corrected_target(self):
+        data = bytearray(31)
+        data[14], data[15], data[26] = 28, 46, 46
+        self.assertEqual(decode_samples(15, data), [('l1_target', 28), ('l2_target', 46)])
+        data[14], data[25], data[26] = 27, 5, 51
+        self.assertEqual(decode_samples(15, data), [('l1_target', 27), ('l2_target', 51)])
+        self.assertEqual(decode_samples(15, data[:15]), [('l1_target', 27), ('l2_target', None)])
 
     def test_control_decoding(self):
         self.assertEqual(decode_samples(42, bytes.fromhex("0521")), [("l1_mode", 1), ("l2_mode", 2), ("dhw_mode", 5)])

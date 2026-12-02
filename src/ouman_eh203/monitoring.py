@@ -7,7 +7,7 @@ from .simulator import SimulatedSerial
 from .curves import decode_curve, decode_legacy_curve
 
 POLL_IDS = (18, 20, 21, 15, 16, 42, 45, 51, 13, 17, 27, 23, 24, 25, 26, 33, 34, 41, 65, 66)
-ACTIVE_KEYS = {18, 20, 21, "l1_target", "dhw_target", "dhw_valve",
+ACTIVE_KEYS = {18, 20, 21, "l1_target", "l2_target", "dhw_target", "dhw_valve",
                "l1_mode", "l2_mode", "dhw_mode", "r1", "r2", "l1_room_setpoint", "l2_room", "t6_free", 23, 24, 25, 26, 33, 34, 41}
 
 def decode_samples(pid, data):
@@ -26,7 +26,7 @@ def decode_samples(pid, data):
     if len(data) < minimum:
         raise ValueError(f"Short response for ID {pid}")
     if pid == 15:
-        return [("l1_target", data[14])]
+        return [("l1_target", data[14]), ("l2_target", data[26] if len(data) >= 27 else None)]
     if pid == 16:
         return [("dhw_target", int.from_bytes(data[1:3], "big") / 10)]
     if pid == 42:
@@ -50,7 +50,7 @@ def t6_temperature_route(data):
 
 def demo_serial():
     return SimulatedSerial({1: b"DEMO", 18: bytes.fromhex("fe0c"),
-                            20: bytes.fromhex("0af0"), 21: bytes.fromhex("0834"), 15: bytes(14)+bytes([30]),
+                            20: bytes.fromhex("0af0"), 21: bytes.fromhex("0834"), 15: bytes(14)+bytes([30,46])+bytes(10)+bytes([46])+bytes(4),
                             16: bytes.fromhex("000244"), 42: bytes.fromhex("0021"),
                             45: bytes.fromhex("0008"), 51: bytes([26]), 13: bytes.fromhex('0000d7'),
                             17: bytes([12]*8+[5]+[12]*22), 27: bytes.fromhex('07d0'), 23: bytes.fromhex('0974'), 24: bytes.fromhex('09ce'), 25: bytes.fromhex('1482'), 26: bytes.fromhex('1036'), 33: bytes.fromhex('085c'), 34: bytes.fromhex('0406'), 41: bytes.fromhex('09d8'), 65: bytes([0,38,34,25,22,20,244,0,10])+bytes(22), 66: bytes([1,62,52,42,31,20,246,0,10])+bytes(22)})
