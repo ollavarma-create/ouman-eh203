@@ -9,6 +9,9 @@ from .manual_gui import ManualViewer
 # Measurement evidence is documented in PARAMETER_MAP.md.
 FIELDS = (
     (18, 0, "Ulkolämpötila", "Outdoor temperature", 8),
+    ("t6_free", 0, "Vapaa lämpötilamittaus (T6)", "Free temperature (T6)", 8),
+    (34, 0, "KL paluu LS3 (T10)", "District heating return LS3 (T10)", 8),
+    (41, 0, "KL paluu LS2 (T11)", "District heating return LS2 (T11)", 8),
     (20, 1, "Menovesi", "Supply water", 8),
     (21, 1, "Huonelämpötila", "Room temperature", 8),
     ("l1_room_setpoint", 1, "Huoneasetus", "Room setpoint", 6),
@@ -99,7 +102,7 @@ class Dashboard(QWidget):
             tip = self.tr2(f"Käsikirja, s. {page} (painos varmentamatta)", f"Manual, p. {page} (edition unverified)")
             if key in (23, 26, 33):
                 tip += self.tr2("\nAlustava tunnistus LCD-vertailulla.", "\nProvisional identification by LCD comparison.")
-            if key == 33:
+            if key in (33, 34, 41):
                 tip += self.tr2("\nMittauksen nimi voi olla muutettu säätimessä.", "\nInput may be relabelled on the controller.")
             name.setToolTip(tip)
             button.setToolTip(tip)
@@ -129,7 +132,7 @@ class Dashboard(QWidget):
             value.setText(self.format_value(key, val))
             labels = {"pending": ("Ei toteutettu", "Not implemented"), "waiting": ("Odottaa", "Waiting") if self.connected else ("Ei yhteyttä", "Disconnected"),
                       "stale": ("Vanhentunut", "Stale"), "missing": ("Anturi puuttuu", "Sensor missing"), "live": ("Tallennettu", "Captured") if self.snapshot else ("Ajantasainen", "Current")}
-            state.setText(self.tr2("Ei anturia tai tuettua reititystä", "No sensor or supported route") if key == "l2_room" and status == "missing" else self.tr2(*labels[status]))
+            state.setText(self.tr2("Ei anturia tai tuettua reititystä", "No sensor or supported route") if key in ("l2_room", "t6_free") and status == "missing" else self.tr2(*labels[status]))
         stamps = [datetime.fromisoformat(s[1]) for s in self.samples.values()]
         stamp = max(stamps).astimezone().strftime("%H:%M:%S") if stamps else "—"
         self.updated.setText((self.tr2("Simulaattorin viimeisin luku: ", "Last simulator read: ") if self.snapshot else self.tr2("Viimeisin vastaanotto: ", "Last received: ")) + stamp)

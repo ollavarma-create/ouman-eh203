@@ -283,6 +283,8 @@ IDs below are decimal. Signed big-endian temperature / 100; existing missing-sen
 | 25 | DHW circulation/anticipation (T8) | Remained near 52.5 C during T7 change; LCD 53 C; no independent T8 perturbation |
 | 26 | L2 supply | LCD comparison: 41.5 vs 42 C; provisional |
 | 33 | Input 9, default L2 return | LCD comparison: 21.4 vs 21 C; provisional; input may be relabelled |
+| 34 | Input 10, default KL return LS3 | Independent bench resistor-change sequence, 34.20 -> 10.30 C |
+| 41 | Input 11, default KL return LS2 | Subsequent independent resistor-change sequence, 34.20 -> 25.20 C |
 
 T7 replacement resistor retained on the isolated bench to distinguish DHW channels. IDs 49/50 remained zero during the manual-control test; do not expose as verified percentages. No new write operations authorized.
 
@@ -310,3 +312,8 @@ Four 72-ID checkpoints passed SHA-256, frame length, SUM8, echo and payload vali
 | 47 | 5 | R2 pump subtype (when mode 03) | 00 backup, 01 DHW, 02 alternating |
 
 Each heater setting changed exactly its own byte among restore blocks. The pump subtype is independent of the main R2 code; DHW and alternating pump both had mode Auto on LCD and ID59 payload 00000000. Auto/On/Off encoding is not independently confirmed for these pump subtypes; do not treat operational overrides as portable configuration. R2 relay commanded state changed when alternating pump was selected (ID45[1] 17 -> 07). R1 code stayed 05. Heater settings remained stored when selecting pump control. All four new persistent fields are now included in the 87-field read-only registry and metadata, not authorized for serial writes by this change. Code 08 has different meanings for R1 and R2. No private captures committed. Before migration, return R2 heater values to 50/5, pump subtype to backup, R2 to unused and L2 summer valve to regulate through LCD (loads disconnected); keep R1 heating pump, threshold 25, L1 regulate. Verify baseline and investigate Starttitoiminta separately.
+
+
+### 2026-12-02 — ESPHome cross-project temperature evidence
+
+See [ESPHome PR #6](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/6) and its development journal. On firmware 2.15, IDs34/41 originally both returned 0D5C. Following the agreed T10 then T11 isolated resistor-change sequence, ID34 alone became 0406 (10.30 C); subsequently ID41 alone became 09D8 (25.20 C). The assignment follows the agreed sequence; separate explicit confirmation of resistor identity was not supplied. All eleven entities published finite values in HA when T6 was configured for L2 room (ID17[8]=05, ID27=30.50 C). Switching T6 to wind moved 05 from offset8 to offset11, suspended temperature polling and published NaN while ten other channels continued. Prior Manager evidence establishes offset9 free temperature and offset19 pressure; current ESPHome physical pressure/free-temperature transitions remain untested. 1.43 read profile shares lengths of ID1/17 and ID18–34/41 with 2.15; semantic compatibility remains provisional. No write authorization or alarm semantics added.

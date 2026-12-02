@@ -18,7 +18,7 @@ The features below describe **alpha 3 (0.1.0a3)**. Check Releases for published 
 
 | Feature | Scope |
 | --- | --- |
-| Monitoring | Live measurements, heating curves and available decoded status; not a replacement for controller alarms or safety systems |
+| Monitoring | Live measurements, heating curves and available decoded status; includes T10/T11 and route-aware T6 (next alpha); not a replacement for controller alarms or safety systems |
 | Backup | Capture all 256 native IDs, validate frames and preserve raw responses |
 | Offline inspection | Inspect verified raw data from any firmware; mapped settings and comparison based on recognized layouts |
 | Settings editor | 69 mapped non-curve fields on supported 2.15; matching fields in isolated test mode; observed-ID rereads |
