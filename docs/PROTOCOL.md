@@ -276,3 +276,8 @@ The operator reports the GUI restoration and LCD curve check succeeded. Independ
 ### Cross-project temperature mapping (2026-12-02)
 
 [ESPHome integration PR #6](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/6) adds decimal IDs34 and 41 as T10/T11 temperature channels using signed BE /100 and the existing 865A missing-sensor rule (sentinel regression tested; physical disconnect not separately observed for these IDs). Independent resistor-change sequence and HA publication are recorded in PARAMETER_MAP.md. ID27 requires a unique physical T6 temperature route at ID17 offset8 (L2 room) or offset9 (free temperature); reject ambiguous or non-temperature routes. Manager verifies ID17 again after an eligible ID27 read, suppressing the value when routing changes. Not atomic. Firmware number is not a hard gate for these read-only mappings; identical block lengths are not proof of semantic equivalence. No changes to guarded write/restore policy.
+
+
+### 2026-12-02 — L2 target cross-project LCD comparison
+
+[ESPHome PR #7](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/7): ID15 payload offset26 published 46.00 °C at 13:52:41.605; operator reports LCD L2 Menovesi, “Käyrän muk. 46C”. This confirms baseline agreement with the curve-derived LCD value. Earlier controlled experiments showed offset15 remained 46 while offset26 changed with autumn correction, parallel shift and shutdown. Thus the final corrected-target interpretation is strongly supported but not conclusively confirmed by this baseline LCD observation. Compare the corrected/final LCD target with offset26 under a nonzero correction before promoting that semantic claim. No new Manager decoder, write authorization or release change.
