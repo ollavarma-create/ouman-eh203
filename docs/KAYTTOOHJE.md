@@ -2,7 +2,7 @@
 
 [English](USER_GUIDE.md) · [Projektin README](../README.md) · [Alpha-testaus](ALPHA_TESTING.md)
 
-Tämä ohje kuvaa alfa 3 -versiota (0.1.0a3). Alfa 2 -versiossa (0.1.0a2) on aiemmat rajoitukset. Julkaistut paketit löytyvät Releases-sivulta. Ouman EH-203 Manager on riippumaton lämmönsäätimen hallintasovellus. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
+Tämä ohje kuvaa beta 1 -versiota (0.1.0b1). Aiemmissa alfaversioissa on aiemmat rajoitukset. Julkaistut paketit löytyvät Releases-sivulta. Ouman EH-203 Manager on riippumaton lämmönsäätimen hallintasovellus. Se ei korvaa säädintä, sen hälytyksiä eikä asennuksen turvajärjestelmiä. Kirjoitusmenetelmien testattu lähtökohta on firmware 2.15 eristetyllä säätimellä. Kuormitetun järjestelmän toiminnallista hyväksyntätestausta tai muiden firmwareversioiden kirjoituskäyttäytymistä ei ole varmennettu.
 
 ## 1. Asennus ja liittäminen
 
@@ -61,7 +61,7 @@ Käyrätyyppi tunnistetaan automaattisesti. Firmware 2.15:n modernia kolmi- ja v
 
 ## Kirjoittaminen ja turvallisuus
 
-| Toimenpide | Alpha-version menettely |
+| Toimenpide | Esijulkaisun menettely |
 | --- | --- |
 | Tuotantolaite 2.15, tunnistetut asetukset ja modernit käyrät | APPLY; tarkista asennusrajat ja toiminta |
 | Testilaite, vastaavat asetuslohkojen kentät | Eristetty säädin, kuormat irrotettu; BENCH EXPERIMENTAL |
@@ -69,7 +69,7 @@ Käyrätyyppi tunnistetaan automaattisesti. Firmware 2.15:n modernia kolmi- ja v
 | Tuotantopalautus 2.15:een modernista 2.15/2.16-varmuuskopiosta | APPLY; eristä kohdelaite ja irrota kuormat |
 | Testilaitteen palautus, vastaava moderni rakenne | BENCH; tarvittaessa erillinen firmware- ja laitehyväksyntä |
 
-Tavallinen vahvistus on rajattu alpha-version käyttöpolitiikka, joka perustuu eristetyllä laitteella tehtyihin kirjoituskokeisiin. Se **ei ole hyväksyntä kuormitetun järjestelmän turvallisuudelle**. Huomioi asennuksen ja valmistajan rajat, esimerkiksi lattialämmityksen lämpötilarajat ja käyttöveden palovammariski. Tee alpha-kirjoituskokeet eristetyllä varalaitteella, älä ohita turvatoimintoja. Epävarmassa tilanteessa käytä vain lukutoimintoja ja säätimen omaa käyttöliittymää.
+Tavallinen vahvistus on rajattu esijulkaisun käyttöpolitiikka, joka perustuu eristetyllä laitteella tehtyihin kirjoituskokeisiin. Se **ei ole hyväksyntä kuormitetun järjestelmän turvallisuudelle**. Huomioi asennuksen ja valmistajan rajat, esimerkiksi lattialämmityksen lämpötilarajat ja käyttöveden palovammariski. Tee kirjoituskokeet eristetyllä varalaitteella, älä ohita turvatoimintoja. Epävarmassa tilanteessa käytä vain lukutoimintoja ja säätimen omaa käyttöliittymää.
 
 Firmwaretunniste, lohkorakenteen tunnistus ja kirjoituspolitiikka ovat eri asioita. Testaamattomasta versiosta varoitetaan. Vastaavan yksittäisen lohkon kentät voivat olla muokattavissa kokeellisesti testilaitetilassa, vaikka muita lohkoja puuttuu. Vanhan rakenteen käyrät ovat alustavia. Tuotantokirjoitus on rajattu tuettuun firmwareen ja rakenteeseen. Katso [firmwareyhteensopivuus](COMPATIBILITY.md).
 
