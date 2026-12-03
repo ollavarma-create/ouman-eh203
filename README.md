@@ -6,19 +6,19 @@
 
 The project aims to extend the useful life of existing heating controllers. It uses their native RS-232 interface rather than replacing the controller or requiring a cloud service.
 
-## Status: desktop alpha 0.1.0a3
+## Status: desktop beta 0.1.0b1 — maintenance mode
 
-The first public desktop alpha (v0.1.0a1) was published on 30 November 2026. **[Download the available alpha releases](https://github.com/ollavarma-create/ouman-eh203/releases)**. Version 0.1.0a2 introduces structure-based protocol discovery and provisional legacy read support. Windows field testing on firmware 1.43 produced two complete serial captures; the updated legacy interpretation still requires LCD comparison and a new physical Windows test. Linux x86-64 AppImage and Windows x64 portable packages are built and smoke-tested in CI. See [desktop packaging and testing](docs/PACKAGING.md) for the test scope, and [third-party license review](docs/BINARY_LICENSE_AUDIT.md) for remaining distribution-related review items.
+The first public desktop alpha (v0.1.0a1) was published on 30 November 2026. **[Download the available releases](https://github.com/ollavarma-create/ouman-eh203/releases)**. Version 0.1.0a2 introduces structure-based protocol discovery and provisional legacy read support. Independent Windows field testing on firmware 1.43 on 30 November 2026 confirmed physical RS-232 backup acquisition (COM4, complete 0–255 scan); legacy LCD interpretation and Windows write/restore remain unverified. Linux x86-64 AppImage and Windows x64 portable packages are built and smoke-tested in CI. See [desktop packaging and testing](docs/PACKAGING.md) for the test scope, and [third-party license review](docs/BINARY_LICENSE_AUDIT.md) for remaining distribution-related review items.
 
 Firmware **2.15** is the bench-tested write baseline. A factory-reset isolated 2.15 spare was restored from a 2.16 backup: all 87 mapped settings matched after a power cycle; one installation-dependent measurement-routing byte remained different. The operator reported 214 passing automated tests before packaging on 30 November 2026; later CI added packaging and TLS regressions. This is scoped evidence, not a guarantee of full recovery or safe operation under connected loads.
 
-The features below describe **alpha 3 (0.1.0a3)**. Check Releases for published packages; CI candidates are not releases. See [release notes](docs/RELEASE_0.1.0a3.md) and [firmware compatibility and evidence](docs/COMPATIBILITY.md). The operator reported 287 passing tests on 1 December 2026 and 87/87 mapped settings matching after the staged 2.16→2.15 restore; measurement routing remained manual and final-operation persistence was not verified.
+The features below describe **beta 1 (0.1.0b1)**. The initial feature set is complete; the project moves to issue-driven maintenance, with no planned feature expansion. Check Releases for published packages; CI candidates are not releases. See [release notes](docs/RELEASE_0.1.0b1.md) and [firmware compatibility and evidence](docs/COMPATIBILITY.md). The operator reported 287 passing tests on 1 December 2026 and 87/87 mapped settings matching after the staged 2.16→2.15 restore; measurement routing remained manual and final-operation persistence was not verified.
 
-## What you can do (alpha 3)
+## What you can do (beta 1)
 
 | Feature | Scope |
 | --- | --- |
-| Monitoring | Live measurements, heating curves and available decoded status; includes T10/T11 and route-aware T6 (next alpha); not a replacement for controller alarms or safety systems |
+| Monitoring | Live measurements, heating curves and available decoded status; includes T10/T11, route-aware T6 and corrected L2 target; not a replacement for controller alarms or safety systems |
 | Backup | Capture all 256 native IDs, validate frames and preserve raw responses |
 | Offline inspection | Inspect verified raw data from any firmware; mapped settings and comparison based on recognized layouts |
 | Settings editor | 69 mapped non-curve fields on supported 2.15; matching fields in isolated test mode; observed-ID rereads |
@@ -79,7 +79,7 @@ Developer tests: `python -m unittest discover -s tests -v`. The core CLI is avai
 
 See the [current safety policy](docs/USER_GUIDE.md#writing-and-safety) before using any write function.
 
-## Alpha testing and feedback
+## Testing and feedback
 
 Read [alpha test checklist](docs/ALPHA_TESTING.md) and [firmware compatibility](docs/COMPATIBILITY.md). Please [report successful as well as unsuccessful tests](https://github.com/ollavarma-create/ouman-eh203/issues/new?template=firmware-compatibility.md). Simulator-only, read-only hardware and isolated-controller reports are equally useful. Please report OS, application version, firmware (if applicable), adapter model/chipset, expected vs actual behavior and reproducible steps. Never publish raw backups, journals, serial numbers, service credentials or installation identifiers.
 
@@ -93,7 +93,7 @@ Read [alpha test checklist](docs/ALPHA_TESTING.md) and [firmware compatibility](
 - [Research status](docs/RESEARCH_STATUS.md) and [historical README](docs/RESEARCH_README_2026-11-27.md)
 - [Capture inventory](research/CAPTURE_MANIFEST.md)
 
-Some research documents describe earlier milestones rather than current UI behavior. The user guides describe the current alpha policy.
+Some research documents describe earlier milestones rather than current UI behavior. The user guides describe the current beta policy.
 
 ## Privacy and license
 

@@ -2,7 +2,7 @@
 
 [Suomeksi](KAYTTOOHJE.md) · [Project README](../README.md) · [Alpha testing](ALPHA_TESTING.md)
 
-This guide describes alpha 3 (0.1.0a3). Alpha 2 (0.1.0a2) has earlier limitations. See Releases for published builds. Ouman EH-203 Manager is an independent desktop alpha. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
+This guide describes beta 1 (0.1.0b1). Earlier alpha releases have earlier limitations. See Releases for published builds. Ouman EH-203 Manager is an independent desktop pre-release. It does not replace the controller, its alarms, or installation safety systems. Firmware 2.15 is the bench-tested baseline; connected-load functional acceptance and other firmware write behavior have not been established.
 
 ## 1. Installation and connection
 
@@ -61,7 +61,7 @@ The active curve type is detected automatically. Modern three- and five-point cu
 
 ## Writing and safety
 
-| Operation | Alpha policy |
+| Operation | Pre-release policy |
 | --- | --- |
 | Production controller 2.15, mapped scalar or modern active curve | APPLY; check installation limits and operation |
 | Test controller, matching scalar fields | Isolated target, loads disconnected; BENCH EXPERIMENTAL |
@@ -69,7 +69,7 @@ The active curve type is detected automatically. Modern three- and five-point cu
 | Restore to 2.15 from modern 2.15/2.16 source in production mode | APPLY; isolate target and disconnect loads |
 | Restore in test mode, matching modern layouts | BENCH; explicit firmware and device approval when required |
 
-The normal confirmation path is a limited alpha policy based on isolated bench write evidence, **not certification for use under load**. Check the actual installation and manufacturer limits, including floor-heating temperature limits and DHW scald prevention. For alpha experiments use an isolated spare; never bypass safety controls. If unsure, use read-only monitoring and the controller's own interface.
+The normal confirmation path is a limited pre-release policy based on isolated bench write evidence, **not certification for use under load**. Check the actual installation and manufacturer limits, including floor-heating temperature limits and DHW scald prevention. For write experiments use an isolated spare; never bypass safety controls. If unsure, use read-only monitoring and the controller's own interface.
 
 Firmware identification is separate from structural recognition and write policy. Untested versions display a warning. A matching individual block may expose provisional fields for isolated test-mode writes even if unrelated IDs are missing. Legacy curve candidates are provisional. Production writes remain restricted to supported firmware/layout. See [compatibility evidence](COMPATIBILITY.md).
 

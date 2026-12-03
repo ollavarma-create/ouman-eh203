@@ -2,7 +2,7 @@
 
 [English user guide](USER_GUIDE.md) · [Käyttöohje](KAYTTOOHJE.md) · [Report a compatibility result / Raportoi testitulos](https://github.com/ollavarma-create/ouman-eh203/issues/new?template=firmware-compatibility.md)
 
-Status: 2026-12-01, alpha 3 (0.1.0a3), evidence through PR #51.
+Status: 2026-12-03, beta 1 (0.1.0b1), evidence through PR #55.
 Alpha 2 (0.1.0a2) has earlier limitations. This is an evidence register, not a firmware
 allowlist, certification or promise of complete recovery.
 
@@ -43,10 +43,11 @@ an isolated spare with loads disconnected. Do not test on a running installation
   monitored blocks; journal status partial, persistence for this
   final operation not yet verified.
 
+- PR #55, 2026-12-03: Fedora AppImage with firmware 2.15 showed T10 10.3 °C, T11 25.1–25.2 °C, T6 routed exclusively to L2 room or free temperature (30.5 °C), and L2 corrected target matching LCD. Normal shutdown was not separately reported. No new write authorization.
+
 These are scoped tests on isolated hardware. They do not prove every
 field, arbitrary input, connected-load function or every firmware.
-Windows serial captures on 1.43 were reported previously; current alpha 3
-Windows physical write/restore acceptance has not been established.
+Independent Windows testing on 2026-11-30 confirmed physical RS-232 backup acquisition on firmware 1.43 (COM4, complete 0–255 scan, 31.6 s). The private capture was reviewed; exact application build was not established. Windows physical write/restore and beta-specific hardware acceptance remain unverified.
 No private captures or controller identities are published here.
 
 ## Reporting / Raportointi

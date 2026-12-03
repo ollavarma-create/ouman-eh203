@@ -56,6 +56,8 @@ Smart App Control ja SmartScreen reagoivat allekirjoittamattomaan pakettiin.
 Fedora AppImage ja ohjeiden HTTPS-lataus toimivat. Tämä ei ole kaikkien
 toimintojen hyväksyntätesti eikä näyttö Windowsin laiteyhteensopivuudesta.
 
+Independent Windows field test, 2026-11-30: firmware 1.43, COM4, complete backup scan. Physical read/backup passed on the tester's setup; the earlier PL2303HXA driver blocker applies only to the original adapter. Exact application build and Windows write/restore acceptance remain unverified.
+
 ## Offline and read-only hardware
 
 - [ ] With an existing private 2.15 backup, load the backup simulator and test scenario changes. Do not share the backup.
@@ -75,12 +77,12 @@ Only for experienced testers, on an isolated spare with loads disconnected. Read
 - [ ] Save a complete backup and record installation-specific settings independently.
 - [ ] Preview a small permitted 2.15 setting change; cancel once and verify no write occurred.
 - [ ] Confirm an allowed change, check actual readback and LCD, then check persistence after controlled restart.
-- [ ] On alpha 3 development builds, test the active modern three- or five-point curve; verify the other circuit is unchanged and compare LCD.
+- [ ] On alpha 3 and later builds, test the active modern three- or five-point curve; verify the other circuit is unchanged and compare LCD.
 - [ ] Try an invalid draft without sending a write; verify it is blocked.
 - [ ] Restore only on an isolated 2.15 target with a documented recovery plan; inspect remaining manual items.
 - [ ] On failure or an uncertain result, stop and inspect actual state. Do not retry automatically.
 
-Unverified firmware experiments in alpha 3 require initial discovery, matching individual field structure, isolation and explicit confirmation (BENCH EXPERIMENTAL for scalar writes). Restore still requires the modern layout. They are not required for a useful alpha report.
+Unverified firmware experiments in alpha 3 and later require initial discovery, matching individual field structure, isolation and explicit confirmation (BENCH EXPERIMENTAL for scalar writes). Restore still requires the modern layout. They are not required for a useful alpha report.
 
 ## Report template / Testiraportti
 
