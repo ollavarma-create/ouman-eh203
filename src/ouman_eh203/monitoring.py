@@ -6,9 +6,9 @@ from .transport import open_serial, exchange
 from .simulator import SimulatedSerial
 from .curves import decode_curve, decode_legacy_curve
 
-POLL_IDS = (18, 20, 21, 15, 16, 42, 45, 51, 13, 17, 27, 23, 24, 25, 26, 33, 65, 66)
-ACTIVE_KEYS = {18, 20, 21, "l1_target", "dhw_target", "dhw_valve",
-               "l1_mode", "l2_mode", "dhw_mode", "r1", "r2", "l1_room_setpoint", "l2_room", 23, 24, 25, 26, 33}
+POLL_IDS = (18, 20, 21, 15, 16, 42, 45, 51, 13, 17, 27, 23, 24, 25, 26, 33, 34, 41, 65, 66)
+ACTIVE_KEYS = {18, 20, 21, "l1_target", "l2_target", "dhw_target", "dhw_valve",
+               "l1_mode", "l2_mode", "dhw_mode", "r1", "r2", "l1_room_setpoint", "l2_room", "t6_free", 23, 24, 25, 26, 33, 34, 41}
 
 def decode_samples(pid, data):
     if pid in (65, 66):
@@ -16,7 +16,7 @@ def decode_samples(pid, data):
             return [(pid, decode_curve(data))]
         except ValueError:
             return [(pid, None)]
-    if pid in (18, 20, 21, 23, 24, 25, 26, 33):
+    if pid in (18, 20, 21, 23, 24, 25, 26, 33, 34, 41):
         return [(pid, temperature(data))]
     if pid == 13:
         if len(data) < 3:
@@ -26,7 +26,7 @@ def decode_samples(pid, data):
     if len(data) < minimum:
         raise ValueError(f"Short response for ID {pid}")
     if pid == 15:
-        return [("l1_target", data[14])]
+        return [("l1_target", data[14]), ("l2_target", data[26] if len(data) >= 27 else None)]
     if pid == 16:
         return [("dhw_target", int.from_bytes(data[1:3], "big") / 10)]
     if pid == 42:
@@ -38,12 +38,22 @@ def decode_samples(pid, data):
         raise ValueError("Invalid DHW command percentage")
     return [("dhw_valve", data[0])]
 
+def t6_temperature_route(data):
+    """Known physical input-6 routes; version number alone is not a gate."""
+    if data is None or len(data) != 31:
+        return None
+    room, free = data[8] == 5, data[9] == 5
+    if room == free or any(data[i] == 5 for i in range(17) if i not in (8, 9)) or data[19] == 5:
+        return None
+    return 'l2_room' if room else 't6_free'
+
+
 def demo_serial():
     return SimulatedSerial({1: b"DEMO", 18: bytes.fromhex("fe0c"),
-                            20: bytes.fromhex("0af0"), 21: bytes.fromhex("0834"), 15: bytes(14)+bytes([30]),
+                            20: bytes.fromhex("0af0"), 21: bytes.fromhex("0834"), 15: bytes(14)+bytes([30,46])+bytes(10)+bytes([46])+bytes(4),
                             16: bytes.fromhex("000244"), 42: bytes.fromhex("0021"),
                             45: bytes.fromhex("0008"), 51: bytes([26]), 13: bytes.fromhex('0000d7'),
-                            17: bytes([12]*8+[5]+[12]*11), 27: bytes.fromhex('07d0'), 23: bytes.fromhex('0974'), 24: bytes.fromhex('09ce'), 25: bytes.fromhex('1482'), 26: bytes.fromhex('1036'), 33: bytes.fromhex('085c'), 65: bytes([0,38,34,25,22,20,244,0,10])+bytes(22), 66: bytes([1,62,52,42,31,20,246,0,10])+bytes(22)})
+                            17: bytes([12]*8+[5]+[12]*22), 27: bytes.fromhex('07d0'), 23: bytes.fromhex('0974'), 24: bytes.fromhex('09ce'), 25: bytes.fromhex('1482'), 26: bytes.fromhex('1036'), 33: bytes.fromhex('085c'), 34: bytes.fromhex('0406'), 41: bytes.fromhex('09d8'), 65: bytes([0,38,34,25,22,20,244,0,10])+bytes(22), 66: bytes([1,62,52,42,31,20,246,0,10])+bytes(22)})
 
 def read_block(ser, pid):
     status, data, error = classify(exchange(ser, request(pid)), pid)
@@ -114,10 +124,19 @@ class OperationManager:
                         routing = data
                         continue
                     if pid == 27:
-                        # Only the independently observed physical input 6 route.
-                        # Do not interpret bus, pressure or wind data as temperature.
-                        value = temperature(data) if routing is not None and routing[8] == 5 and all(routing[i] != 5 for i in (9, 11, 12, 19)) else None
-                        sample('l2_room', value, stamp)
+                        # Verify the route again after reading ID27; no atomic
+                        # snapshot is available. Never show wind/pressure as °C.
+                        before = t6_temperature_route(routing)
+                        after = None
+                        if before is not None:
+                            try:
+                                after = t6_temperature_route(read_block(ser, 17))
+                            except ValueError:
+                                if not self.snapshot:
+                                    raise
+                        value = temperature(data) if before is not None and before == after else None
+                        sample('l2_room', value if before == 'l2_room' else None, stamp)
+                        sample('t6_free', value if before == 't6_free' else None, stamp)
                         continue
                     try:
                         decoded = decode_samples(pid, data)

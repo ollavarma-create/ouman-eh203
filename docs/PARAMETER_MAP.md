@@ -283,6 +283,8 @@ IDs below are decimal. Signed big-endian temperature / 100; existing missing-sen
 | 25 | DHW circulation/anticipation (T8) | Remained near 52.5 C during T7 change; LCD 53 C; no independent T8 perturbation |
 | 26 | L2 supply | LCD comparison: 41.5 vs 42 C; provisional |
 | 33 | Input 9, default L2 return | LCD comparison: 21.4 vs 21 C; provisional; input may be relabelled |
+| 34 | Input 10, default KL return LS3 | Independent bench resistor-change sequence, 34.20 -> 10.30 C |
+| 41 | Input 11, default KL return LS2 | Subsequent independent resistor-change sequence, 34.20 -> 25.20 C |
 
 T7 replacement resistor retained on the isolated bench to distinguish DHW channels. IDs 49/50 remained zero during the manual-control test; do not expose as verified percentages. No new write operations authorized.
 
@@ -310,3 +312,38 @@ Four 72-ID checkpoints passed SHA-256, frame length, SUM8, echo and payload vali
 | 47 | 5 | R2 pump subtype (when mode 03) | 00 backup, 01 DHW, 02 alternating |
 
 Each heater setting changed exactly its own byte among restore blocks. The pump subtype is independent of the main R2 code; DHW and alternating pump both had mode Auto on LCD and ID59 payload 00000000. Auto/On/Off encoding is not independently confirmed for these pump subtypes; do not treat operational overrides as portable configuration. R2 relay commanded state changed when alternating pump was selected (ID45[1] 17 -> 07). R1 code stayed 05. Heater settings remained stored when selecting pump control. All four new persistent fields are now included in the 87-field read-only registry and metadata, not authorized for serial writes by this change. Code 08 has different meanings for R1 and R2. No private captures committed. Before migration, return R2 heater values to 50/5, pump subtype to backup, R2 to unused and L2 summer valve to regulate through LCD (loads disconnected); keep R1 heating pump, threshold 25, L1 regulate. Verify baseline and investigate Starttitoiminta separately.
+
+
+### 2026-12-02 — ESPHome cross-project temperature evidence
+
+See [ESPHome PR #6](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/6) and its development journal. On firmware 2.15, IDs34/41 originally both returned 0D5C. Following the agreed T10 then T11 isolated resistor-change sequence, ID34 alone became 0406 (10.30 C); subsequently ID41 alone became 09D8 (25.20 C). The assignment follows the agreed sequence; separate explicit confirmation of resistor identity was not supplied. All eleven entities published finite values in HA when T6 was configured for L2 room (ID17[8]=05, ID27=30.50 C). Switching T6 to wind moved 05 from offset8 to offset11, suspended temperature polling and published NaN while ten other channels continued. Prior Manager evidence establishes offset9 free temperature and offset19 pressure; current ESPHome physical pressure/free-temperature transitions remain untested. 1.43 read profile shares lengths of ID1/17 and ID18–34/41 with 2.15; semantic compatibility remains provisional. No write authorization or alarm semantics added.
+
+
+### 2026-12-02 — L2 target cross-project LCD comparison
+
+[ESPHome PR #7](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/7): ID15 payload offset26 published 46.00 °C at 13:52:41.605; operator reports LCD L2 Menovesi, “Käyrän muk. 46C”. This confirms baseline agreement with the curve-derived LCD value. Earlier controlled experiments showed offset15 remained 46 while offset26 changed with autumn correction, parallel shift and shutdown. Thus the final corrected-target interpretation is strongly supported but not conclusively confirmed by this baseline LCD observation. Compare the corrected/final LCD target with offset26 under a nonzero correction before promoting that semantic claim. No new Manager decoder, write authorization or release change.
+
+
+### 2026-12-02 — L2 corrected target verified by parallel shift
+
+[ESPHome PR #7](https://github.com/ollavarma-create/ha-esphome-ouman-eh203/pull/7), firmware 2.15: baseline LCD curve-derived value and ID15[26] both 46 °C. With L2 parallel shift +5 °C, operator reported LCD Yhteisvaikutus (combined effect) = 51 °C, and ESPHome published ID15[26] = 51.00 °C at 14:00:45.209. This controlled change confirms ID15 zero-based payload offset26 as the corrected L2 target, unsigned °C, in the tested configuration. ID15[15] remains the base-value interpretation supported by earlier raw captures; not directly read in this test log. Manager now publishes l2_target from the existing ID15 poll. No additional read or write authorization, no release change. Regression payload reconstructed from observed values; not a new raw capture.
+
+
+### 2026-12-02 — independent L1/L2 valve command diagnostics
+
+Bench EH-203 2.15, ESPHome PR #7. ID49 (one-byte payload) changed 0 → 3 → 45 → 88 → 100 at 14:50:03.134, 14:50:35.345, 14:51:07.566, 14:51:39.778 and 14:52:12.040, while ID50 remained 0. Operator confirmed final L1 LCD 100%. Subsequently L2 was tested with 0–10 V actuator configuration: ID50 rose 29 → 72 → 100 at 14:54:21.209, 14:54:53.423 and 14:55:25.657, while ID49 remained 100. Operator confirmed L2 LCD left at 100%; both raw values remained 0x64 at 14:55:57.703/909. Independent circuit association and upper endpoint agreement established. Intermediate samples are not paired with simultaneous LCD readings; exact 1:1 intermediate scaling, L1 actuator configuration during this test and three-state behavior remain unverified. Operator noted LCD permits 74 and 76 but not 75 in L2 voltage mode; cause unknown. Rising raw values may indicate an internal ramp/estimated position, not measured physical feedback. Retain diagnostic-only handling until intermediate plateau and return to zero are verified. ID16 DHW setpoint repeatedly published 58.00 °C in same bench logs (e.g. 14:56:05.496). No writes or release changes.
+
+
+### 2026-12-02 — L2 descending command and three-state negative test
+
+With L2 configured for 0–10 V, ID50 fell 100 → 64 → 21 → 0 at 14:57:34.610, 14:58:06.888, 14:58:39.099 and 14:59:43.615; operator confirmed LCD L2 0%. ID49 stayed 100. Both endpoints and directions are established for L2 voltage mode, but simultaneous intermediate LCD/raw comparison remains pending. Operator then restored L2 three-state actuator type and exercised electrical manual control: ID50 stayed 00 at 15:00:48.040, 15:01:20.297, 15:01:52.501 and 15:02:24.793, while ID49 remained 64. No response to tested three-state manual commands; zero must not be interpreted as physical closed position. Earlier Manager captures establish actuator type at ID12 payload offset21 (L1) and ID14 offset17 (L2), codes 0 three-state, 1 0–10 V, 2 2–10 V. Proposed future monitoring: validate actuator configuration and suppress percentage entities for three-state or unknown type, never infer physical feedback. 2–10 V and L1 three-state behavior remain unverified. Keep ID49/50 diagnostic-only for now. No new code or writes. 
+
+
+### 2026-12-02 — L2 2–10 V command scaling confirmed
+
+Operator configured L2 for 2–10 V and reported that LCD percentage matched the diagnostic values, including intermediate settings. ID50 raw U8 samples: 00 (0) at 15:05:06.048, 1C (28) at 15:05:38.322, 34 (52) at 15:06:10.520, 4A (74) at 15:06:42.735, 64 (100) at 15:07:14.939. ID49 remained 100. Operator explained earlier incomplete comparisons were caused by changing settings before the next diagnostic probe. This confirms L2 2–10 V command scaling 1:1 with LCD, not actual output voltage or valve position. Together with 0–10 V endpoints and three-state negative test, supports type-conditional monitoring; codes 1 and 2 are voltage modes, code 0 must not be interpreted as percentage feedback. L1 voltage-mode intermediate comparison and explicit actuator-type confirmation remain pending. No new decoder or writes in this documentation commit.
+
+
+### 2026-12-02 — L1 2–10 V descending command scaling confirmed
+
+Bench EH-203 2.15. Following the requested L1 2–10 V manual-control test, operator reported 100 → 0 with matching LCD values. ID49 raw U8: 64 (100) at 15:10:28.199, 48 (72) at 15:11:00.409, 24 (36) at 15:11:32.614, 00 (0) at 15:12:04.889. ID50 remained 64 (100) throughout. L1 2–10 V LCD scaling and independent circuit association confirmed, including intermediate and zero values. Together with L2 tests, supports a shared U8 0–100 voltage-mode command decoder, conditional on validated actuator type (ID12 offset21 for L1, ID14 offset17 for L2). Codes 1/2 denote voltage modes; suppress percentage publication for code 0 or unknown type. L1 0–10 V explicit type confirmation and L1 three-state behavior remain pending; L2 0–10 V intermediate LCD comparison remains pending. No measured output voltage or actual valve feedback. Documentation only; no runtime behavior changed.
